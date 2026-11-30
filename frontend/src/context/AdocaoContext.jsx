@@ -53,6 +53,16 @@ const normalizarEvento = (linha) => {
 const AdocaoContextProvider = (props) => {
 
     const [menuAberto, setMenuAberto] = useState(false);
+    const [tema, setTema] = useState(() => localStorage.getItem('tema') || 'light');
+
+    useEffect(() => {
+        document.documentElement.classList.toggle('dark', tema === 'dark');
+        localStorage.setItem('tema', tema);
+    }, [tema]);
+
+    const alternarTema = () => {
+        setTema((atual) => (atual === 'dark' ? 'light' : 'dark'));
+    };
     const [pets, setPets] = useState([]);
     const [ongs, setListaOngs] = useState([]);
     const [eventos, setListaEventos] = useState([]);
@@ -260,7 +270,7 @@ const AdocaoContextProvider = (props) => {
     }
 
     const value = {
-        pets, ongs, eventos, criarEvento, cadastrarPet, menuAberto, setMenuAberto, busca, setBusca, especie, setEspecie, porte, setPorte, sexo, setSexo, limparFiltros, filtrarPets, enviarDoacao, enviarSolicitacao, buscarOng, recarregarOngs, atualizarOng, atualizarFotoOng, ongLogada, entrarComoOng, sairDaConta, carregandoDados
+        pets, ongs, eventos, criarEvento, cadastrarPet, menuAberto, setMenuAberto, tema, alternarTema, busca, setBusca, especie, setEspecie, porte, setPorte, sexo, setSexo, limparFiltros, filtrarPets, enviarDoacao, enviarSolicitacao, buscarOng, recarregarOngs, atualizarOng, atualizarFotoOng, ongLogada, entrarComoOng, sairDaConta, carregandoDados
     }
 
     return (

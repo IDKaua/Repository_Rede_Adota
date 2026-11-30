@@ -1,5 +1,6 @@
 @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@100..900&family=Baloo+2:wght@400..800&display=swap');
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 /*
   Paleta Rede ADota
@@ -60,6 +61,98 @@ body {
   background-color: var(--color-surface);
   color: var(--color-ink);
   font-family: var(--font-sans);
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+html.dark {
+  --color-header: #1B211E;
+  --color-sidebar: #111614;
+  --color-ink: #F2EFE9;
+  --color-muted: #A8A298;
+  --color-surface: #141816;
+  --color-line: #2D3531;
+}
+
+html.dark .bg-white {
+  background-color: #1E2522;
+}
+
+html.dark .bg-white\/90 {
+  background-color: rgba(30, 37, 34, 0.92);
+}
+
+html.dark .bg-brand-50 {
+  background-color: #26201D;
+}
+
+html.dark .bg-brand-100 {
+  background-color: #2B201A;
+}
+
+html.dark .bg-brand-50\/60 {
+  background-color: rgba(42, 34, 30, 0.75);
+}
+
+html.dark .bg-brand-50\/40 {
+  background-color: rgba(38, 32, 29, 0.55);
+}
+
+html.dark .bg-forest-50 {
+  background-color: #1C2723;
+}
+
+html.dark .bg-forest-100 {
+  background-color: #1B2924;
+}
+
+html.dark .bg-sun-100 {
+  background-color: #2A2417;
+}
+
+html.dark .text-sidebar,
+html.dark .text-forest-700,
+html.dark .text-forest-700\/80,
+html.dark .text-forest-800,
+html.dark .text-forest-900 {
+  color: #E3EDE9;
+}
+
+html.dark .text-forest-700\/80 {
+  color: rgba(227, 237, 233, 0.8);
+}
+
+html.dark .text-forest-600 {
+  color: #9CBDB3;
+}
+
+html.dark .border-forest-100 {
+  border-color: #2B3D36;
+}
+
+html.dark .border-brand-100,
+html.dark .border-brand-200 {
+  border-color: #3D2E27;
+}
+
+html.dark .border-forest-800\/15 {
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+html.dark .bg-sun-400.text-forest-800 {
+  color: #172723;
+}
+
+html.dark input:not(.bg-transparent),
+html.dark select,
+html.dark textarea {
+  background-color: #181E1B;
+  color: #F2EFE9;
+  border-color: #2D3531;
+}
+
+html.dark input.bg-transparent {
+  background-color: transparent;
+  color: #F2EFE9;
 }
 
 .scrollbar-hide::-webkit-scrollbar {

@@ -17,7 +17,7 @@ const FiltroPets = () => {
         <input
           onChange={(e) => setBusca(e.target.value)}
           value={busca}
-          className='w-full text-sm outline-none placeholder:text-muted'
+          className='w-full bg-transparent text-sm outline-none placeholder:text-muted'
           type='text'
           placeholder='Buscar por nome, raça ou cidade...'
         />
