@@ -145,6 +145,7 @@ const Login = ({ modoInicial = 'Login' }) => {
           uf: dados.uf
         });
 
+        await recarregarOngs();
         toast.success(resposta.data.mensagem || 'Cadastro realizado com sucesso!');
         setDados({ ...camposVazios, cnpj: dados.cnpj });
         setModo('Login');

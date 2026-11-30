@@ -1,6 +1,7 @@
 import React, { useContext } from 'react'
 import { AdocaoContext } from '../context/AdocaoContext'
 
+import AvatarOng from './AvatarOng'
 const ONGsParceiras = () => {
 
   // 1. Puxamos a lista 'ongs' verdadeira da base de dados
@@ -43,9 +44,7 @@ const ONGsParceiras = () => {
           // Usamos ong.id (padrão do PostgreSQL)
           <div key={ong.id} className='flex flex-col items-center gap-3 w-28'>
             
-            <div className={`w-24 h-20 rounded-lg ${obterCor(ong.id)} text-white font-display font-bold text-lg flex items-center justify-center`}>
-              {gerarSigla(ong.nome)}
-            </div>
+            <AvatarOng ong={ong} className='w-24 h-20 rounded-lg text-lg' />
             
             <p className='text-xs text-muted text-center leading-snug'>{ong.nome}</p>
           </div>

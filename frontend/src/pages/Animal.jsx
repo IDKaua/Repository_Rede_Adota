@@ -2,6 +2,7 @@ import React, { useContext, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { FaArrowLeft, FaCheck, FaWhatsapp, FaXmark } from 'react-icons/fa6'
 import { AdocaoContext } from '../context/AdocaoContext'
+import AvatarOng from '../components/AvatarOng'
 import PetCard from '../components/PetCard'
 
 // Bloco de informacao usado na ficha do animal
@@ -53,7 +54,7 @@ const Animal = () => {
 
   // Prepara as URLs das imagens baseadas na resposta da API
   const fotosValidas = pet?.fotos?.length > 0 
-    ? pet.fotos.map(f => `http://localhost:5000${f.url_foto}`) 
+    ? pet.fotos.map(f => f.url_foto) 
     : ['https://via.placeholder.com/600x400?text=Sem+Foto'];
 
   const imagemCapa = fotosValidas[0];
@@ -183,9 +184,7 @@ const Animal = () => {
         {ong && (
           <div className='bg-white border border-line rounded-xl p-5 flex flex-col'>
             <div className='flex items-center gap-2'>
-              <div className={`w-8 h-8 rounded-full ${obterCor(ong.id)} text-white text-[10px] font-semibold flex items-center justify-center`}>
-                {gerarSigla(ong.nome)}
-              </div>
+              <AvatarOng ong={ong} className='w-8 h-8 rounded-full text-[10px]' />
               <div>
                 <p className='font-display font-semibold text-forest-800 leading-tight'>{ong.nome}</p>
                 <p className='text-[11px] text-muted'>{ong.cidade} - {ong.uf}</p>

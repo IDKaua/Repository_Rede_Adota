@@ -2,6 +2,7 @@ import React, { useContext } from 'react'
 import { Link } from 'react-router-dom'
 import { FaArrowRight, FaCalendarDays, FaCircleCheck, FaLocationDot, FaPaw, FaUsers } from 'react-icons/fa6'
 import { AdocaoContext } from '../context/AdocaoContext'
+import AvatarOng from '../components/AvatarOng'
 import Title from '../components/Title'
 
 const ONGs = () => {
@@ -77,9 +78,9 @@ const ONGs = () => {
               className='group bg-white border border-line rounded-xl overflow-hidden hover:shadow-md hover:border-brand-300 transition-all flex flex-col'
             >
               <div className='bg-forest-50 px-5 py-4 flex items-center gap-3'>
-                <div className={`w-14 h-14 rounded-xl ${obterCor(ong.id)} text-white font-display text-lg font-bold flex items-center justify-center shrink-0 shadow-sm`}>
-                  {gerarSigla(ong.nome)}
-                </div>
+                <AvatarOng ong={ong} className='w-14 h-14 rounded-xl text-lg shadow-sm' />
+
+
 
                 <div className='min-w-0'>
                   <p className='font-display text-lg font-semibold text-forest-800 truncate group-hover:text-brand-600 transition-colors'>

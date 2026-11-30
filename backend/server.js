@@ -7,6 +7,7 @@ const sharp = require('sharp');
 const path = require('path');
 const jwt = require('jsonwebtoken');
 const fs = require('fs');
+const { smtpConfigurado, enviarFormularioAdocao, enviarFormularioDoacao } = require('./email');
 
 const storage = multer.memoryStorage();
 const upload = multer({ 
@@ -28,7 +29,8 @@ pool.query(`
     ADD COLUMN IF NOT EXISTS responsavel VARCHAR(100), 
     ADD COLUMN IF NOT EXISTS instagram VARCHAR(100), 
     ADD COLUMN IF NOT EXISTS facebook VARCHAR(100), 
-    ADD COLUMN IF NOT EXISTS site VARCHAR(100);
+    ADD COLUMN IF NOT EXISTS site VARCHAR(100),
+    ADD COLUMN IF NOT EXISTS foto_perfil TEXT;
 `).catch(() => console.log('Aviso: Estrutura da tabela ONG já atualizada.'));
 
 // Campos extras do formulário de cadastro de animal
@@ -113,12 +115,31 @@ app.post('/api/pets', upload.array('fotos', 5), async (req, res) => {
     }
 }); 
 
+const buscarOngParaEmail = async (client, idOng) => {
+    const resultado = await client.query('SELECT id, nome, email FROM ong WHERE id = $1', [idOng]);
+    return resultado.rows[0] || null;
+};
+
 // 3. Rota de Solicitação de Adoção
 app.post('/api/solicitacoes/adocao', async (req, res) => {
     const { id_ong, id_pet, nome, cpf, email, telefone, moradia, quintal, outrosAnimais, motivo, tempo, acompanhamento, observacoes } = req.body;
     const client = await pool.connect();
     try {
         await client.query('BEGIN');
+        const ong = await buscarOngParaEmail(client, id_ong);
+        if (!ong) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ erro: 'ONG não encontrada.' });
+        }
+        if (!ong.email) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ erro: 'Esta ONG ainda não possui e-mail cadastrado.' });
+        }
+
+        const pet = id_pet
+            ? (await client.query('SELECT id, nome, especie, raca FROM pet WHERE id = $1', [id_pet])).rows[0]
+            : null;
+
         const resSolicitacao = await client.query(
             `INSERT INTO solicitacao (id_ong, tipo, nome_completo, cpf, email, telefone) VALUES ($1, 'Adoção', $2, $3, $4, $5) RETURNING id`,
             [id_ong, nome, cpf, email, telefone]
@@ -127,12 +148,22 @@ app.post('/api/solicitacoes/adocao', async (req, res) => {
             `INSERT INTO formulario_adocao (id_solicitacao, id_pet, tipo_moradia, possui_quintal, possui_outros_animais, motivo_adocao, tempo_disponivel, aceita_acompanhamento, observacoes) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
             [resSolicitacao.rows[0].id, id_pet, moradia, quintal, outrosAnimais, motivo, tempo, acompanhamento, observacoes]
         );
+
+        await enviarFormularioAdocao({
+            ong,
+            pet,
+            formulario: { nome, cpf, email, telefone, moradia, quintal, outrosAnimais, motivo, tempo, acompanhamento, observacoes },
+        });
+
         await client.query('COMMIT');
-        res.status(201).json({ mensagem: 'Solicitação enviada com sucesso!' });
+        res.status(201).json({ mensagem: `Solicitação enviada para o e-mail de ${ong.nome}.` });
     } catch (erro) {
         await client.query('ROLLBACK');
         console.error('Erro adoção:', erro);
-        res.status(500).json({ erro: 'Falha na solicitação.' });
+        if (erro.code === 'SMTP_NAO_CONFIGURADO') {
+            return res.status(503).json({ erro: erro.message });
+        }
+        res.status(500).json({ erro: 'Não foi possível enviar o formulário para o e-mail da ONG.' });
     } finally {
         client.release();
     }
@@ -140,10 +171,20 @@ app.post('/api/solicitacoes/adocao', async (req, res) => {
 
 // 4. Rota de Formulário de Doação
 app.post('/api/solicitacoes/doacao', async (req, res) => {
-    const { id_ong, nome, cpf, email, telefone, endereco, animal, especie, raca, sexo, idade, vacinas, descricao } = req.body;
+    const { id_ong, nome, cpf, email, telefone, endereco, animal, especie, raca, sexo, idade, vacinas, outrasVacinas, descricao } = req.body;
     const client = await pool.connect();
     try {
         await client.query('BEGIN');
+        const ong = await buscarOngParaEmail(client, id_ong);
+        if (!ong) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ erro: 'ONG não encontrada.' });
+        }
+        if (!ong.email) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ erro: 'Esta ONG ainda não possui e-mail cadastrado.' });
+        }
+
         const resSolicitacao = await client.query(
             `INSERT INTO solicitacao (id_ong, tipo, nome_completo, cpf, email, telefone) VALUES ($1, 'Doação', $2, $3, $4, $5) RETURNING id`,
             [id_ong, nome, cpf, email, telefone]
@@ -152,12 +193,21 @@ app.post('/api/solicitacoes/doacao', async (req, res) => {
             `INSERT INTO formulario_doacao (id_solicitacao, endereco_completo, nome_animal, especie, raca, sexo, idade, vacinas_tomadas, descricao_adicional) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
             [resSolicitacao.rows[0].id, endereco, animal, especie, raca, sexo, idade, Array.isArray(vacinas) ? vacinas.join(', ') : vacinas, descricao]
         );
+
+        await enviarFormularioDoacao({
+            ong,
+            formulario: { nome, cpf, email, telefone, endereco, animal, especie, raca, sexo, idade, vacinas, outrasVacinas, descricao },
+        });
+
         await client.query('COMMIT');
-        res.status(201).json({ mensagem: 'Formulário enviado com sucesso!' });
+        res.status(201).json({ mensagem: `Formulário enviado para o e-mail de ${ong.nome}.` });
     } catch (erro) {
         await client.query('ROLLBACK');
         console.error('Erro doação:', erro);
-        res.status(500).json({ erro: 'Falha na doação.' });
+        if (erro.code === 'SMTP_NAO_CONFIGURADO') {
+            return res.status(503).json({ erro: erro.message });
+        }
+        res.status(500).json({ erro: 'Não foi possível enviar o formulário para o e-mail da ONG.' });
     } finally {
         client.release();
     }
@@ -297,7 +347,7 @@ app.post('/api/ongs/login', async (req, res) => {
         const senhaValida = await bcrypt.compare(senha, ong.senha_hash);
         if (!senhaValida) return res.status(401).json({ erro: 'Senha incorreta.' });
         const token = jwt.sign({ id: ong.id, cnpj: ong.cnpj }, process.env.JWT_SECRET || 'chave', { expiresIn: '7d' });
-        res.status(200).json({ mensagem: 'Login efetuado com sucesso!', token, ong: { id: ong.id, nome: ong.nome, cnpj: ong.cnpj, email: ong.email } });
+        res.status(200).json({ mensagem: 'Login efetuado com sucesso!', token, ong: { id: ong.id, nome: ong.nome, cnpj: ong.cnpj, email: ong.email, foto_perfil: ong.foto_perfil } });
     } catch (erro) {
         res.status(500).json({ erro: 'Erro no login.' });
     }
@@ -354,5 +404,54 @@ app.put('/api/ongs/:id', async (req, res) => {
     }
 });
 
+// 12. Rota Atualizar Foto de Perfil da ONG
+app.put('/api/ongs/:id/foto', upload.single('foto'), async (req, res) => {
+    const { id } = req.params;
+    if (!req.file) return res.status(400).json({ erro: 'Envie uma imagem para atualizar a foto de perfil.' });
+
+    const authHeader = req.headers.authorization;
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+        try {
+            const decoded = jwt.verify(authHeader.slice(7), process.env.JWT_SECRET || 'chave');
+            if (Number(decoded.id) !== Number(id)) {
+                return res.status(403).json({ erro: 'Você não tem permissão para alterar a foto desta ONG.' });
+            }
+        } catch {
+            return res.status(401).json({ erro: 'Sessão inválida. Faça login novamente.' });
+        }
+    }
+
+    try {
+        const atual = await pool.query('SELECT foto_perfil FROM ong WHERE id = $1', [id]);
+        if (atual.rows.length === 0) return res.status(404).json({ erro: 'ONG não encontrada.' });
+
+        const nomeUnico = `ong-${id}-${Date.now()}.webp`;
+        const caminhoFicheiro = path.join(__dirname, 'uploads', nomeUnico);
+        await sharp(req.file.buffer).resize(400, 400, { fit: 'cover' }).webp({ quality: 85 }).toFile(caminhoFicheiro);
+        const urlFoto = `/uploads/${nomeUnico}`;
+
+        const result = await pool.query(
+            'UPDATE ong SET foto_perfil = $1 WHERE id = $2 RETURNING *;',
+            [urlFoto, id]
+        );
+
+        const fotoAntiga = atual.rows[0].foto_perfil;
+        if (fotoAntiga && fotoAntiga.startsWith('/uploads/')) {
+            const caminhoAntigo = path.join(__dirname, 'uploads', path.basename(fotoAntiga));
+            fs.unlink(caminhoAntigo, () => {});
+        }
+
+        res.status(200).json({ mensagem: 'Foto de perfil atualizada com sucesso!', foto_perfil: urlFoto, ong: result.rows[0] });
+    } catch (erro) {
+        console.error('Erro ao atualizar foto da ONG:', erro);
+        res.status(500).json({ erro: 'Erro interno ao atualizar a foto de perfil.' });
+    }
+});
+
 const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => console.log(`Servidor rodando na porta ${PORT}`));
+app.listen(PORT, () => {
+    console.log(`Servidor rodando na porta ${PORT}`);
+    if (!smtpConfigurado()) {
+        console.warn('Aviso: SMTP não configurado. Formulários de adoção e doação não serão enviados por e-mail.');
+    }
+});

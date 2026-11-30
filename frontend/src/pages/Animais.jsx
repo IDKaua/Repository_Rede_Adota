@@ -2,6 +2,7 @@ import React, { useContext } from 'react'
 import { Link } from 'react-router-dom'
 import { FaPaw } from 'react-icons/fa6'
 import { AdocaoContext } from '../context/AdocaoContext'
+import AvatarOng from '../components/AvatarOng'
 import Title from '../components/Title'
 import FiltroPets from '../components/FiltroPets'
 import PetCard from '../components/PetCard'
@@ -70,9 +71,7 @@ const Animais = () => {
           return (
             <section key={ong.id} className='bg-brand-50/40 border border-line rounded-xl p-4 mb-5'>
               <Link to={`/ongs/${ong.id}`} className='flex items-center gap-2 mb-4 w-fit group'>
-                <div className={`w-7 h-7 rounded-full ${obterCor(ong.id)} text-white text-[10px] font-semibold flex items-center justify-center`}>
-                  {gerarSigla(ong.nome)}
-                </div>
+                <AvatarOng ong={ong} className='w-7 h-7 rounded-full text-[10px]' />
                 <div>
                   <p className='text-sm font-semibold text-forest-800 group-hover:text-brand-600 transition-colors'>{ong.nome}</p>
                   <p className='text-[11px] text-muted'>{petsDaOng.length} animais disponíveis</p>

@@ -57,6 +57,7 @@ CREATE TABLE evento (
 );
 
 ALTER TABLE ong ADD COLUMN cnpj VARCHAR(20) UNIQUE;
+ALTER TABLE ong ADD COLUMN foto_perfil TEXT;
 
 -- 1. Tabela Base de Solicitações
 CREATE TABLE solicitacao (

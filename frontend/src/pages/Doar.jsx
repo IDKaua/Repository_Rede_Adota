@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { FaArrowLeft, FaCircleCheck, FaPaw, FaWhatsapp } from 'react-icons/fa6'
 import { toast } from 'react-toastify'
 import { AdocaoContext } from '../context/AdocaoContext'
+import AvatarOng from '../components/AvatarOng'
 import { assets } from '../assets/assets'
 import { gerarSigla, obterCor, whatsappOng } from '../utils/ong'
 
@@ -57,6 +58,7 @@ const Doar = () => {
   const [erros, setErros] = useState({});
   const [aceite, setAceite] = useState(false);
   const [enviado, setEnviado] = useState(false);
+  const [enviando, setEnviando] = useState(false);
 
   if (!ong) {
     return (
@@ -115,9 +117,14 @@ const Doar = () => {
       return;
     }
 
-    enviarDoacao(ong, { ...dados, vacinas });
-    setEnviado(true);
-    window.scrollTo(0, 0);
+    setEnviando(true);
+    enviarDoacao(ong, { ...dados, vacinas }).then((sucesso) => {
+      setEnviando(false);
+      if (sucesso) {
+        setEnviado(true);
+        window.scrollTo(0, 0);
+      }
+    });
   }
 
   return (
@@ -152,9 +159,7 @@ const Doar = () => {
 
           {/* ONG que vai receber o pedido */}
           <div className='bg-white border border-line rounded-xl p-4 flex items-center gap-4'>
-            <div className={`w-14 h-14 rounded-xl ${obterCor(ong.id)} text-white font-display text-lg font-bold flex items-center justify-center shrink-0`}>
-              {gerarSigla(ong.nome)}
-            </div>
+            <AvatarOng ong={ong} className='w-14 h-14 rounded-xl text-lg' />
             <div className='min-w-0'>
               <p className='text-[11px] text-muted'>Formulário de doação para</p>
               <p className='font-display text-xl font-bold text-forest-800'>{ong.nome}</p>
@@ -167,9 +172,9 @@ const Doar = () => {
               <FaCircleCheck className='text-aprovado text-4xl mx-auto' />
               <p className='font-display text-2xl font-bold text-forest-800 mt-4'>Formulário enviado!</p>
               <p className='text-sm text-muted leading-relaxed mt-2 max-w-md mx-auto'>
-                A <span className='font-medium text-forest-800'>{ong.nome}</span> recebeu as informações
-                do {dados.animal}. A equipe avalia a capacidade de acolhimento e responde pelo telefone
-                ou e-mail que você informou.
+                O formulário foi enviado para o e-mail cadastrado da{' '}
+                <span className='font-medium text-forest-800'>{ong.nome}</span>. A equipe avalia o
+                acolhimento do {dados.animal} e responde pelo telefone ou e-mail que você informou.
               </p>
 
               <div className='flex flex-wrap items-center justify-center gap-3 mt-6'>
@@ -309,14 +314,15 @@ const Doar = () => {
                   className='mt-1 accent-brand-500 cursor-pointer'
                 />
                 Concordo com os termos da doação responsável e autorizo o envio dos meus dados
-                para a {ong.nome} avaliar o acolhimento do animal.
+                para o e-mail da {ong.nome} avaliar o acolhimento do animal.
               </label>
 
               <button
                 type='submit'
-                className='w-full bg-brand-500 hover:bg-brand-600 text-white text-sm font-medium py-3.5 rounded-lg transition-colors cursor-pointer'
+                disabled={enviando}
+                className='w-full bg-brand-500 hover:bg-brand-600 disabled:opacity-60 text-white text-sm font-medium py-3.5 rounded-lg transition-colors cursor-pointer'
               >
-                Enviar formulário de doação
+                {enviando ? 'Enviando para o e-mail da ONG...' : 'Enviar formulário de doação'}
               </button>
 
               <p className='text-xs text-muted text-center -mt-3'>

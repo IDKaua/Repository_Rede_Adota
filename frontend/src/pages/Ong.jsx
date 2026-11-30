@@ -1,14 +1,15 @@
-import React, { useContext, useEffect, useState } from 'react'
+import React, { useContext, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
-  FaArrowLeft, FaArrowRight, FaCircleCheck, FaEnvelope, FaFacebook, FaFileLines, FaGlobe,
+  FaAngleLeft, FaAngleRight, FaArrowLeft, FaArrowRight, FaCamera, FaCircleCheck, FaEnvelope, FaFacebook, FaFileLines, FaGlobe,
   FaHandHoldingHeart, FaHeart, FaInstagram, FaLocationDot, FaPaw, FaPencil, FaPhone, FaPlus,
   FaQrcode, FaShieldHalved, FaWhatsapp,
 } from 'react-icons/fa6'
+import { toast } from 'react-toastify'
 import { AdocaoContext } from '../context/AdocaoContext'
 import PetCard from '../components/PetCard'
 import EventoCard from '../components/EventoCard'
-import api from '../services/api'
+import AvatarOng from '../components/AvatarOng'
 
 const abas = ['Sobre', 'Animais', 'Eventos'];
 
@@ -45,7 +46,14 @@ const Ong = () => {
 
   const { ongId } = useParams();
   const navigate = useNavigate();
-  const { pets, eventos, buscarOng, atualizarOng, ongLogada } = useContext(AdocaoContext);
+  const { pets, eventos, buscarOng, atualizarOng, atualizarFotoOng, ongLogada } = useContext(AdocaoContext);
+  const inputFotoRef = useRef(null);
+  const carrosselRef = useRef(null);
+  const [enviandoFoto, setEnviandoFoto] = useState(false);
+
+  const rolarCarrossel = (direcao) => {
+    carrosselRef.current?.scrollBy({ left: direcao * 280, behavior: 'smooth' });
+  };
 
   // O ID que vem do React Router é string, mas no PostgreSQL é número
   const ong = buscarOng(Number(ongId));
@@ -107,6 +115,23 @@ const Ong = () => {
     setEditando(false);
   }
 
+  const aoSelecionarFoto = async (e) => {
+    const arquivo = e.target.files?.[0];
+    e.target.value = '';
+    if (!arquivo) return;
+    if (!arquivo.type.startsWith('image/')) {
+      toast.error('Selecione um arquivo de imagem válido.');
+      return;
+    }
+    if (arquivo.size > 5 * 1024 * 1024) {
+      toast.error('A imagem deve ter no máximo 5MB.');
+      return;
+    }
+    setEnviandoFoto(true);
+    await atualizarFotoOng(ong.id, arquivo);
+    setEnviandoFoto(false);
+  }
+
   // Formata o número para o link do WhatsApp (apenas números)
   const numeroWhats = ong.telefone ? String(ong.telefone).replace(/\D/g, '') : '';
 
@@ -120,8 +145,29 @@ const Ong = () => {
       {/* Cabeçalho */}
       <div className='bg-white border border-line rounded-xl p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center gap-5'>
 
-        <div className={`w-20 h-20 rounded-xl ${obterCor(ong.id)} text-white font-display text-2xl font-bold flex items-center justify-center shrink-0 shadow-sm`}>
-          {gerarSigla(ong.nome)}
+        <div className='relative shrink-0 w-20 h-20'>
+          <AvatarOng ong={ong} className='w-20 h-20 rounded-xl text-2xl shadow-sm' />
+          {ehDona && (
+            <>
+              <input
+                ref={inputFotoRef}
+                type='file'
+                accept='image/*'
+                onChange={aoSelecionarFoto}
+                className='hidden'
+              />
+              <button
+                type='button'
+                disabled={enviandoFoto}
+                onClick={() => inputFotoRef.current?.click()}
+                title='Alterar foto de perfil'
+                aria-label='Alterar foto de perfil'
+                className='absolute -bottom-1.5 -right-1.5 w-8 h-8 rounded-full bg-brand-500 hover:bg-brand-600 disabled:opacity-60 text-white border-2 border-white flex items-center justify-center shadow-sm transition-colors cursor-pointer'
+              >
+                <FaCamera className='text-xs' />
+              </button>
+            </>
+          )}
         </div>
 
         <div className='flex-1 min-w-0'>
@@ -281,7 +327,72 @@ const Ong = () => {
               </div>
             )}
 
-            {/* Chamada para adotar e doar */}
+            {/* Carrossel de animais da ONG */}
+            <div className='bg-white border border-line rounded-xl p-5 shadow-sm'>
+              <div className='flex items-start justify-between gap-3 mb-4'>
+                <div>
+                  <h2 className='font-display text-lg font-bold text-forest-800'>Animais</h2>
+                  <p className='text-xs text-muted mt-0.5'>Animais cadastrados por esta ONG.</p>
+                </div>
+
+                <div className='flex items-center gap-2'>
+                  {animaisDaOng.length > 0 && (
+                    <>
+                      <button
+                        type='button'
+                        onClick={() => rolarCarrossel(-1)}
+                        aria-label='Anterior'
+                        className='w-8 h-8 rounded-lg border border-line hover:border-brand-500 text-forest-800 flex items-center justify-center transition-colors cursor-pointer bg-surface'
+                      >
+                        <FaAngleLeft className='text-xs' />
+                      </button>
+                      <button
+                        type='button'
+                        onClick={() => rolarCarrossel(1)}
+                        aria-label='Próximo'
+                        className='w-8 h-8 rounded-lg border border-line hover:border-brand-500 text-forest-800 flex items-center justify-center transition-colors cursor-pointer bg-surface'
+                      >
+                        <FaAngleRight className='text-xs' />
+                      </button>
+                      <button
+                        type='button'
+                        onClick={() => setAba('Animais')}
+                        className='flex items-center gap-2 bg-brand-500 hover:bg-brand-600 text-white text-xs sm:text-sm font-medium px-3.5 py-2 rounded-lg transition-colors whitespace-nowrap cursor-pointer'
+                      >
+                        Ver todos <FaArrowRight className='text-xs' />
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              {animaisDaOng.length === 0 ? (
+                <div className='border border-dashed border-line rounded-xl py-8 px-4 flex flex-col items-center justify-center text-center bg-surface/50'>
+                  <FaPaw className='text-line text-2xl mb-2' />
+                  <p className='text-sm text-forest-800 font-medium'>Nenhum animal cadastrado ainda</p>
+                  {ehDona && (
+                    <button
+                      type='button'
+                      onClick={() => navigate('/animais/novo')}
+                      className='mt-3 flex items-center gap-2 bg-brand-500 hover:bg-brand-600 text-white text-xs font-medium px-4 py-2 rounded-lg transition-colors cursor-pointer'
+                    >
+                      <FaPlus className='text-[10px]' /> Cadastrar animal
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div ref={carrosselRef} className='flex gap-4 overflow-x-auto scroll-smooth pb-2'>
+                  {animaisDaOng.map((pet) => (
+                    <div key={pet.id} className='w-52 sm:w-56 shrink-0'>
+                      <PetCard pet={pet} />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Chamada para adotar e doar (apenas para visitantes; ONGs não adotam nem doam) */}
+            {!ongLogada && (
             <div className='bg-white border border-line rounded-xl p-5 shadow-sm'>
               <div className='flex items-center gap-3'>
                 <div className='bg-brand-50 w-12 h-12 rounded-full flex items-center justify-center'>
@@ -317,6 +428,7 @@ const Ong = () => {
                 </div>
               </div>
             </div>
+            )}
           </div>
 
           {/* Coluna lateral */}

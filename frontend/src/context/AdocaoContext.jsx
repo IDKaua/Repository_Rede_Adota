@@ -43,7 +43,7 @@ const normalizarEvento = (linha) => {
         destaque: destaque || '',
         publico: publico || 'Aberto ao público',
         inscricao: Boolean(publico) && publico !== 'Aberto ao público',
-        imagem: linha.url_imagem ? `http://localhost:5000${linha.url_imagem}` : (capasEvento[tipo] || assets.logo),
+        imagem: linha.url_imagem ? linha.url_imagem : (capasEvento[tipo] || assets.logo),
         requisitos: Array.isArray(linha.requisitos) ? linha.requisitos : [],
         detalhes: Array.isArray(linha.detalhes) ? linha.detalhes : [],
         observacoes: linha.observacoes || '',
@@ -70,6 +70,17 @@ const AdocaoContextProvider = (props) => {
                 setPets(resPets.data);
                 setListaOngs(resOngs.data);
                 setListaEventos(resEventos.data.map(normalizarEvento));
+
+                const ongSalva = localStorage.getItem('ong_logada');
+                if (ongSalva) {
+                    const parsed = JSON.parse(ongSalva);
+                    const atualizada = resOngs.data.find((item) => item.id === parsed.id);
+                    if (atualizada) {
+                        const sincronizada = { ...parsed, foto_perfil: atualizada.foto_perfil, nome: atualizada.nome };
+                        setOngLogada(sincronizada);
+                        localStorage.setItem('ong_logada', JSON.stringify(sincronizada));
+                    }
+                }
             } catch (erro) {
                 console.error("Erro ao conectar com o banco:", erro);
                 toast.error("Falha ao carregar os dados do servidor.");
@@ -104,10 +115,10 @@ const AdocaoContextProvider = (props) => {
     const enviarDoacao = async (ong, formulario) => {
         try {
             await api.post('/solicitacoes/doacao', { ...formulario, id_ong: ong.id });
-            toast.success(`Formulário de doação enviado para ${ong.nome}!`);
+            toast.success(`Formulário enviado para o e-mail de ${ong.nome}!`);
             return true;
         } catch (erro) {
-            toast.error("Erro ao enviar doação.");
+            toast.error(erro.response?.data?.erro || 'Erro ao enviar o formulário de doação.');
             return false;
         }
     }
@@ -115,10 +126,10 @@ const AdocaoContextProvider = (props) => {
     const enviarSolicitacao = async (pet, formulario) => {
         try {
             await api.post('/solicitacoes/adocao', { ...formulario, id_pet: pet.id, id_ong: pet.id_ong });
-            toast.success(`Solicitação enviada para adotar ${pet.nome}!`);
+            toast.success(`Solicitação enviada para o e-mail da ONG de ${pet.nome}!`);
             return true;
         } catch (erro) {
-            toast.error("Erro ao enviar solicitação.");
+            toast.error(erro.response?.data?.erro || 'Erro ao enviar a solicitação de adoção.');
             return false;
         }
     }
@@ -202,6 +213,34 @@ const AdocaoContextProvider = (props) => {
 
     const [ongLogada, setOngLogada] = useState(null);
 
+    const atualizarFotoOng = async (ongId, arquivo) => {
+        try {
+            const token = localStorage.getItem('token');
+            const formulario = new FormData();
+            formulario.append('foto', arquivo);
+
+            const resposta = await api.put(`/ongs/${ongId}/foto`, formulario, {
+                headers: token ? { 'Authorization': `Bearer ${token}` } : {}
+            });
+
+            const novaFoto = resposta.data.foto_perfil;
+            setListaOngs((anterior) => anterior.map((item) => item.id === ongId ? { ...item, foto_perfil: novaFoto } : item));
+
+            if (ongLogada && ongLogada.id === ongId) {
+                const ongAtualizada = { ...ongLogada, foto_perfil: novaFoto };
+                setOngLogada(ongAtualizada);
+                localStorage.setItem('ong_logada', JSON.stringify(ongAtualizada));
+            }
+
+            toast.success(resposta.data.mensagem || 'Foto de perfil atualizada!');
+            return novaFoto;
+        } catch (erro) {
+            console.error('Erro ao atualizar foto da ONG:', erro);
+            toast.error(erro.response?.data?.erro || 'Erro ao atualizar a foto de perfil.');
+            return null;
+        }
+    }
+
     useEffect(() => {
         const token = localStorage.getItem('token');
         const ongSalva = localStorage.getItem('ong_logada');
@@ -221,7 +260,7 @@ const AdocaoContextProvider = (props) => {
     }
 
     const value = {
-        pets, ongs, eventos, criarEvento, cadastrarPet, menuAberto, setMenuAberto, busca, setBusca, especie, setEspecie, porte, setPorte, sexo, setSexo, limparFiltros, filtrarPets, enviarDoacao, enviarSolicitacao, buscarOng, recarregarOngs, atualizarOng, ongLogada, entrarComoOng, sairDaConta, carregandoDados
+        pets, ongs, eventos, criarEvento, cadastrarPet, menuAberto, setMenuAberto, busca, setBusca, especie, setEspecie, porte, setPorte, sexo, setSexo, limparFiltros, filtrarPets, enviarDoacao, enviarSolicitacao, buscarOng, recarregarOngs, atualizarOng, atualizarFotoOng, ongLogada, entrarComoOng, sairDaConta, carregandoDados
     }
 
     return (

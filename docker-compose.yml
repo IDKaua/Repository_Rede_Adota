@@ -25,6 +25,10 @@ services:
     restart: always
     ports:
       - "5000:5000"
+    volumes:
+      - ./backend/uploads:/app/uploads
+    env_file:
+      - ./backend/.env
     environment:
       - DB_USER=postgres
       - DB_PASSWORD=password123
@@ -41,6 +45,8 @@ services:
     container_name: adota_frontend
     ports:
       - "5173:5173"
+    environment:
+      - BACKEND_URL=http://backend:5000
     depends_on:
       - backend
 

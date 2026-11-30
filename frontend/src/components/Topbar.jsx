@@ -2,6 +2,7 @@ import React, { useContext } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { FaArrowRightFromBracket, FaBars, FaRightToBracket } from 'react-icons/fa6'
 import { AdocaoContext } from '../context/AdocaoContext'
+import AvatarOng from './AvatarOng'
 
 // Nome de cada secao usado na trilha de navegacao
 const titulos = {
@@ -79,9 +80,9 @@ const Topbar = () => {
             <Link to={`/ongs/${ongLogada.id}`} title='Ver meu perfil' className='flex items-center gap-2 group'>
               <p className='hidden sm:block text-sm text-ink group-hover:text-brand-600 transition-colors'>{ongLogada.nome}</p>
               
-              <div className={`w-8 h-8 rounded-full ${obterCor(ongLogada.id)} text-white text-[10px] font-semibold flex items-center justify-center`}>
-                {gerarSigla(ongLogada.nome)}
-              </div>
+              <AvatarOng ong={ongLogada} className='w-8 h-8 rounded-full text-[10px]' />
+
+
             </Link>
             
             <button

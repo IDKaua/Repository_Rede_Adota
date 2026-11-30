@@ -62,6 +62,7 @@ const Adotar = () => {
   const [erros, setErros] = useState({});
   const [aceite, setAceite] = useState(false);
   const [enviada, setEnviada] = useState(false);
+  const [enviando, setEnviando] = useState(false);
 
   if (!pet) {
     return (
@@ -116,9 +117,14 @@ const Adotar = () => {
       return;
     }
 
-    enviarSolicitacao(pet, dados);
-    setEnviada(true);
-    window.scrollTo(0, 0);
+    setEnviando(true);
+    enviarSolicitacao(pet, dados).then((sucesso) => {
+      setEnviando(false);
+      if (sucesso) {
+        setEnviada(true);
+        window.scrollTo(0, 0);
+      }
+    });
   }
 
   return (
@@ -154,7 +160,7 @@ const Adotar = () => {
           {/* Resumo do animal escolhido */}
           <div className='bg-white border border-line rounded-xl p-4 flex items-center gap-4'>
             {fotoCapa
-              ? <img src={`http://localhost:5000${fotoCapa.url_foto}`} alt={pet.nome} className='w-20 h-20 object-cover rounded-lg' />
+              ? <img src={fotoCapa.url_foto} alt={pet.nome} className='w-20 h-20 object-cover rounded-lg' />
               : <span className='w-20 h-20 bg-forest-50 rounded-lg flex items-center justify-center text-forest-300 text-2xl shrink-0'><FaPaw /></span>}
             <div className='min-w-0'>
               <p className='text-[11px] text-muted'>Solicitação de adoção para</p>
@@ -171,9 +177,9 @@ const Adotar = () => {
               <FaCircleCheck className='text-aprovado text-4xl mx-auto' />
               <p className='font-display text-2xl font-bold text-forest-800 mt-4'>Solicitação enviada!</p>
               <p className='text-sm text-muted leading-relaxed mt-2 max-w-md mx-auto'>
-                A <span className='font-medium text-forest-800'>{ong.nome}</span> recebeu seu pedido de adoção
-                do {pet.nome}. A equipe analisa as informações e responde pelo telefone ou e-mail que você
-                informou. O status da solicitação começa como <span className='font-medium text-forest-800'>Solicitado</span>.
+                O formulário foi enviado para o e-mail cadastrado da{' '}
+                <span className='font-medium text-forest-800'>{ong.nome}</span>. A equipe analisa o pedido
+                de adoção do {pet.nome} e responde pelo telefone ou e-mail que você informou.
               </p>
 
               <div className='flex flex-wrap items-center justify-center gap-3 mt-6'>
@@ -299,15 +305,16 @@ const Adotar = () => {
                   onChange={(e) => setAceite(e.target.checked)}
                   className='mt-1 accent-brand-500 cursor-pointer'
                 />
-                Concordo que meus dados sejam enviados para a {ong.nome} com o objetivo de analisar
-                esta adoção, e confirmo que as informações são verdadeiras.
+                Concordo que meus dados sejam enviados para o e-mail da {ong.nome} com o objetivo
+                de analisar esta adoção, e confirmo que as informações são verdadeiras.
               </label>
 
               <button
                 type='submit'
-                className='w-full bg-brand-500 hover:bg-brand-600 text-white text-sm font-medium py-3.5 rounded-lg transition-colors cursor-pointer'
+                disabled={enviando}
+                className='w-full bg-brand-500 hover:bg-brand-600 disabled:opacity-60 text-white text-sm font-medium py-3.5 rounded-lg transition-colors cursor-pointer'
               >
-                Enviar solicitação de adoção
+                {enviando ? 'Enviando para o e-mail da ONG...' : 'Enviar solicitação de adoção'}
               </button>
 
               <p className='text-xs text-muted text-center -mt-3'>

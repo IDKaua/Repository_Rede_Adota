@@ -2,6 +2,7 @@ import React, { useContext, useEffect } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { FaArrowLeft, FaCalendarDays, FaCheck, FaClock, FaFileLines, FaHeart, FaLocationDot, FaMoneyBillWave, FaPaw, FaScissors, FaSyringe, FaTriangleExclamation, FaUsers, FaWhatsapp } from 'react-icons/fa6'
 import { AdocaoContext } from '../context/AdocaoContext'
+import AvatarOng from '../components/AvatarOng'
 import EventoCard from '../components/EventoCard'
 import { gerarSigla, obterCor, whatsappOng } from '../utils/ong'
 
@@ -122,9 +123,7 @@ const Evento = () => {
           <p className='text-[11px] text-muted mb-2'>Organizado por</p>
 
           <div className='flex items-center gap-2'>
-            <div className={`w-8 h-8 rounded-full ${obterCor(ong.id)} text-white text-[10px] font-semibold flex items-center justify-center`}>
-              {gerarSigla(ong.nome)}
-            </div>
+            <AvatarOng ong={ong} className='w-8 h-8 rounded-full text-[10px]' />
             <div>
               <p className='font-display font-semibold text-forest-800 leading-tight'>{ong.nome}</p>
               <p className='text-[11px] text-muted'>{ong.cidade || 'Local não informado'}</p>

@@ -1,6 +1,7 @@
 import React from 'react'
 import { Link } from 'react-router-dom'
 import { FaPaw, FaLocationDot, FaAngleRight } from 'react-icons/fa6'
+import { assets } from '../assets/assets'
 
 const PetCard = ({ pet }) => {
   // Lógica para encontrar a foto de capa do array retornado pela API
@@ -9,8 +10,8 @@ const PetCard = ({ pet }) => {
   // Como o banco guarda apenas '/uploads/nome-da-foto.webp', adicionamos o endereço do servidor.
   // Se não houver foto, utiliza uma imagem placeholder.
   const urlImagem = fotoCapaObj?.url_foto 
-    ? `http://localhost:5000${fotoCapaObj.url_foto}` 
-    : 'https://via.placeholder.com/400x300?text=Sem+Foto';
+    ? fotoCapaObj.url_foto 
+    : assets.logo;
 
   // Função para exibir a idade de forma legível (o banco guarda em meses)
   const formatarIdade = (meses) => {
@@ -30,7 +31,13 @@ const PetCard = ({ pet }) => {
       {/* Foto + selos */}
       {/* Alterado pet._id para pet.id (PostgreSQL) */}
       <Link to={`/animais/${pet.id}`} className='block relative'>
-        <img src={urlImagem} alt={pet.nome} className='w-full aspect-4/3 object-cover object-center' loading='lazy' />
+        <img
+          src={urlImagem}
+          alt={pet.nome}
+          onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = assets.logo; }}
+          className='w-full aspect-4/3 object-cover object-center'
+          loading='lazy'
+        />
 
         <span className='absolute top-2 left-2 bg-white/90 text-forest-800 text-[10px] font-medium px-2 py-0.5 rounded'>
           {pet.especie}
