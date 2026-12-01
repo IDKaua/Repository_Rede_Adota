@@ -2,18 +2,15 @@ import React from 'react'
 import { Link } from 'react-router-dom'
 import { FaPaw, FaLocationDot, FaAngleRight, FaMars, FaVenus } from 'react-icons/fa6'
 import { assets } from '../assets/assets'
+import { urlMidia } from '../services/api'
 
 const PetCard = ({ pet }) => {
-  // Lógica para encontrar a foto de capa do array retornado pela API
-  const fotoCapaObj = pet.fotos?.find(f => f.foto_capa) || pet.fotos?.[0];
-  
-  // Como o banco guarda apenas '/uploads/nome-da-foto.webp', adicionamos o endereço do servidor.
-  // Se não houver foto, utiliza uma imagem placeholder.
-  const urlImagem = fotoCapaObj?.url_foto 
-    ? fotoCapaObj.url_foto 
+  const fotoCapaObj = pet.fotos?.find((f) => f.foto_capa) || pet.fotos?.[0];
+
+  const urlImagem = fotoCapaObj?.url_foto
+    ? urlMidia(fotoCapaObj.url_foto)
     : assets.logo;
 
-  // Função para exibir a idade de forma legível (o banco guarda em meses)
   const formatarIdade = (meses) => {
     if (!meses) return 'Idade desconhecida';
     if (meses < 12) return `${meses} meses`;
@@ -22,10 +19,6 @@ const PetCard = ({ pet }) => {
     return `${anos} ano${anos > 1 ? 's' : ''}${mesesRestantes > 0 ? ` e ${mesesRestantes} m` : ''}`;
   };
 
-  // Temporariamente extraímos a cidade do logradouro se não vier diretamente da ONG
-  const cidade = pet.ong_cidade || 'Maceió - AL'; 
-
-  // Status resumido a partir de condicao_saude (ex: Castrado / Vacinado / Disponível)
   const condicao = (pet.condicao_saude || '').toLowerCase();
   const statusBadge = condicao.includes('castrad')
     ? 'Castrado'
@@ -40,7 +33,6 @@ const PetCard = ({ pet }) => {
     <div className='group bg-white border border-line rounded-xl overflow-hidden hover:shadow-md hover:-translate-y-0.5 transition-all duration-200'>
 
       {/* Foto + selos */}
-      {/* Alterado pet._id para pet.id (PostgreSQL) */}
       <Link to={`/animais/${pet.id}`} className='block relative overflow-hidden'>
         <img
           src={urlImagem}
@@ -55,12 +47,11 @@ const PetCard = ({ pet }) => {
         </span>
 
         <div className='absolute top-2 right-2 flex flex-col items-end gap-1'>
-          {/* O PostgreSQL guarda condições de saúde na coluna condicao_saude. Podemos exibir a raça/porte se o campo tag não existir */}
           {pet.porte && <span className='bg-sun-400 text-forest-800 text-[10px] font-semibold px-2 py-0.5 rounded'>{pet.porte}</span>}
         </div>
       </Link>
 
-      {/* Informacoes */}
+      {/* Informações */}
       <div className='p-3'>
         <div className='flex items-center justify-between gap-2'>
           <Link to={`/animais/${pet.id}`} className='font-display font-semibold text-forest-800 hover:text-brand-600 transition-colors truncate'>
@@ -89,7 +80,7 @@ const PetCard = ({ pet }) => {
 
         <div className='flex items-center gap-1.5 text-[11px] text-muted mt-0.5'>
           <FaLocationDot className='text-brand-500 text-[9px]' />
-          <span>{pet.ong_nome}</span>
+          <span className='truncate'>{pet.ong_nome}</span>
         </div>
 
         <Link

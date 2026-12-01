@@ -4,23 +4,10 @@ import { FaArrowRight, FaCalendarDays, FaCircleCheck, FaLocationDot, FaPaw, FaUs
 import { AdocaoContext } from '../context/AdocaoContext'
 import AvatarOng from '../components/AvatarOng'
 import Title from '../components/Title'
+import { gerarSigla, obterCor } from '../utils/ong'
 
 const ONGs = () => {
-
   const { ongs, pets, eventos, carregandoDados } = useContext(AdocaoContext);
-
-  // Funções auxiliares para cor e sigla
-  const gerarSigla = (nome) => {
-    if (!nome) return 'ON';
-    const palavras = nome.split(' ');
-    if (palavras.length >= 2) return (palavras[0][0] + palavras[1][0]).toUpperCase();
-    return nome.substring(0, 2).toUpperCase();
-  };
-
-  const obterCor = (id) => {
-    const cores = ['bg-brand-500', 'bg-forest-500', 'bg-blue-500', 'bg-orange-500', 'bg-purple-500'];
-    return cores[(id || 0) % cores.length];
-  };
 
   const resumo = [
     { icone: <FaUsers />, valor: ongs?.length || 0, rotulo: 'organizações parceiras' },
@@ -28,7 +15,6 @@ const ONGs = () => {
     { icone: <FaCalendarDays />, valor: eventos?.length || 0, rotulo: 'eventos programados' },
   ];
 
-  // Mostra um estado de carregamento simples enquanto o banco de dados não responde
   if (carregandoDados) {
     return (
       <div className='px-4 sm:px-6 lg:px-8 py-20 text-center'>
@@ -67,8 +53,6 @@ const ONGs = () => {
         {ongs?.map((ong) => {
           const animais = pets?.filter((pet) => pet.id_ong === ong.id).length || 0;
           const agenda = eventos?.filter((evento) => evento.id_ong === ong.id).length || 0;
-          
-          // Correção definitiva: Forçamos a ser sempre um array válido.
           const atuacao = Array.isArray(ong.atuacao) ? ong.atuacao : ['Proteção Animal', 'Adoção'];
 
           return (
@@ -141,7 +125,7 @@ const ONGs = () => {
         </div>
 
         <Link
-          to='/login'
+          to='/cadastro'
           className='flex items-center justify-center gap-2 bg-brand-500 hover:bg-brand-600 text-white text-sm font-medium px-5 py-3 rounded-lg transition-colors whitespace-nowrap shadow-sm'
         >
           Cadastrar minha ONG <FaArrowRight className='text-xs' />
@@ -151,4 +135,4 @@ const ONGs = () => {
   )
 }
 
-export default ONGs;
+export default ONGs

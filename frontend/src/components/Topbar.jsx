@@ -4,14 +4,12 @@ import { FaArrowRightFromBracket, FaBars, FaMoon, FaRightToBracket, FaSun } from
 import { AdocaoContext } from '../context/AdocaoContext'
 import AvatarOng from './AvatarOng'
 
-// Nome de cada secao usado na trilha de navegacao
 const titulos = {
   animais: 'Animais',
   ongs: 'ONGs & Protetores',
   eventos: 'Eventos',
 }
 
-// Monta a trilha a partir da rota: /animais/a1 -> Página Inicial • Animais • Detalhes do pet
 const montarTrilha = (pathname) => {
   const partes = pathname.split('/').filter(Boolean);
   const trilha = [{ label: 'Página Inicial', to: '/' }];
@@ -30,24 +28,9 @@ const montarTrilha = (pathname) => {
 }
 
 const Topbar = () => {
-
   const { setMenuAberto, ongLogada, sairDaConta, tema, alternarTema } = useContext(AdocaoContext);
   const { pathname } = useLocation();
-
   const trilha = montarTrilha(pathname);
-
-  // Funções auxiliares para manter a cor e a sigla consistentes com o resto do sistema
-  const gerarSigla = (nome) => {
-    if (!nome) return 'ON';
-    const palavras = nome.split(' ');
-    if (palavras.length >= 2) return (palavras[0][0] + palavras[1][0]).toUpperCase();
-    return nome.substring(0, 2).toUpperCase();
-  };
-
-  const obterCor = (id) => {
-    const cores = ['bg-brand-500', 'bg-forest-500', 'bg-blue-500', 'bg-orange-500', 'bg-purple-500'];
-    return cores[(id || 0) % cores.length];
-  };
 
   return (
     <header className='sticky top-0 z-20 bg-header border-b border-line'>
@@ -84,18 +67,13 @@ const Topbar = () => {
             {tema === 'dark' ? <FaSun className='text-sun-400 text-sm' /> : <FaMoon className='text-sm' />}
           </button>
 
-          {/* Sem sessão mostra o acesso das ONGs; com sessão, a ONG e o botão de sair */}
           {ongLogada ? (
             <div className='flex items-center gap-3'>
-              {/* CORREÇÃO: Removido o _id e alterado para id */}
               <Link to={`/ongs/${ongLogada.id}`} title='Ver meu perfil' className='flex items-center gap-2 group'>
                 <p className='hidden sm:block text-sm text-ink group-hover:text-brand-600 transition-colors'>{ongLogada.nome}</p>
-                
                 <AvatarOng ong={ongLogada} className='w-8 h-8 rounded-full text-[10px]' />
-
-
               </Link>
-              
+
               <button
                 onClick={sairDaConta}
                 title='Sair da conta'

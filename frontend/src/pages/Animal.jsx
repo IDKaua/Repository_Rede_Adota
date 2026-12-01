@@ -1,11 +1,12 @@
 import React, { useContext, useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
-import { FaArrowLeft, FaCheck, FaWhatsapp, FaXmark } from 'react-icons/fa6'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { FaArrowLeft, FaCheck, FaTrash, FaWhatsapp, FaXmark } from 'react-icons/fa6'
 import { AdocaoContext } from '../context/AdocaoContext'
 import AvatarOng from '../components/AvatarOng'
 import PetCard from '../components/PetCard'
+import { urlMidia } from '../services/api'
+import { whatsappOng } from '../utils/ong'
 
-// Bloco de informacao usado na ficha do animal
 const Info = ({ rotulo, valor }) => (
   <div>
     <p className='text-[11px] text-muted'>{rotulo}</p>
@@ -23,27 +24,14 @@ const ItemSaude = ({ rotulo, ok }) => (
 )
 
 const Animal = () => {
-
   const { petId } = useParams();
-  const { pets, buscarOng } = useContext(AdocaoContext);
+  const navigate = useNavigate();
+  const { pets, buscarOng, ongLogada, removerPet } = useContext(AdocaoContext);
 
-  // Parse do ID para numérico para comparar com o PostgreSQL
   const pet = pets.find((item) => item.id === Number(petId));
-
   const [selecionada, setSelecionada] = useState({ petId: null, foto: null });
-
-  // Funções auxiliares para gerar sigla e cor da ONG
-  const gerarSigla = (nome) => {
-    if (!nome) return 'ON';
-    const palavras = nome.split(' ');
-    if (palavras.length >= 2) return (palavras[0][0] + palavras[1][0]).toUpperCase();
-    return nome.substring(0, 2).toUpperCase();
-  };
-
-  const obterCor = (id) => {
-    const cores = ['bg-brand-500', 'bg-forest-500', 'bg-blue-500', 'bg-orange-500', 'bg-purple-500'];
-    return cores[(id || 0) % cores.length];
-  };
+  const [confirmandoRemocao, setConfirmandoRemocao] = useState(false);
+  const [removendo, setRemovendo] = useState(false);
 
   const formatarIdade = (meses) => {
     if (!meses) return 'Desconhecida';
@@ -52,9 +40,8 @@ const Animal = () => {
     return `${anos} ano${anos > 1 ? 's' : ''}`;
   };
 
-  // Prepara as URLs das imagens baseadas na resposta da API
-  const fotosValidas = pet?.fotos?.length > 0 
-    ? pet.fotos.map(f => f.url_foto) 
+  const fotosValidas = pet?.fotos?.length > 0
+    ? pet.fotos.map((f) => urlMidia(f.url_foto))
     : ['https://via.placeholder.com/600x400?text=Sem+Foto'];
 
   const imagemCapa = fotosValidas[0];
@@ -62,6 +49,7 @@ const Animal = () => {
 
   useEffect(() => {
     window.scrollTo(0, 0);
+    setConfirmandoRemocao(false);
   }, [petId]);
 
   if (!pet) {
@@ -76,15 +64,25 @@ const Animal = () => {
   }
 
   const ong = buscarOng(pet.id_ong);
+  const ehDona = Boolean(ongLogada && ongLogada.id === pet.id_ong);
   const galeria = fotosValidas;
   const relacionados = pets.filter((item) => item.id_ong === pet.id_ong && item.id !== pet.id).slice(0, 4);
 
-  // Avalia o texto "condicao_saude" livre e infere se tem os marcadores (para o visual dos "checks")
   const condicao = pet.condicao_saude ? pet.condicao_saude.toLowerCase() : '';
   const vacinado = condicao.includes('vacinad');
   const vermifugado = condicao.includes('vermifugad');
   const castrado = condicao.includes('castrad');
   const microchipado = condicao.includes('chip') || condicao.includes('microchip');
+
+  const localizacao = ong?.cidade || pet.ong_cidade || 'Não informado';
+  const numeroWhats = whatsappOng(ong);
+
+  const confirmarRemocao = async () => {
+    setRemovendo(true);
+    const ok = await removerPet(pet.id);
+    setRemovendo(false);
+    if (ok) navigate(`/ongs/${pet.id_ong}`);
+  };
 
   return (
     <div className='px-4 sm:px-6 lg:px-8 py-6'>
@@ -132,7 +130,7 @@ const Animal = () => {
             <Info rotulo='Sexo' valor={pet.sexo} />
             <Info rotulo='Idade' valor={formatarIdade(pet.idade_meses)} />
             <Info rotulo='Porte' valor={pet.porte} />
-            <Info rotulo='Localização' valor={ong ? `${ong.cidade} - ${ong.uf}` : 'Não informado'} />
+            <Info rotulo='Localização' valor={localizacao} />
           </div>
 
           <div className='border-t border-line my-4'></div>
@@ -146,10 +144,47 @@ const Animal = () => {
           >
             Quero adotar {pet.nome}
           </Link>
+
+          {/* Ação exclusiva da ONG dona do anúncio */}
+          {ehDona && (
+            <div className='mt-3'>
+              {confirmandoRemocao ? (
+                <div className='bg-surface border border-recusado/40 rounded-lg p-3 flex items-center justify-between gap-2'>
+                  <span className='text-xs font-medium text-recusado'>Remover anúncio?</span>
+                  <div className='flex items-center gap-2'>
+                    <button
+                      type='button'
+                      disabled={removendo}
+                      onClick={confirmarRemocao}
+                      className='bg-recusado hover:opacity-90 disabled:opacity-50 text-white text-xs font-medium px-3 py-1.5 rounded cursor-pointer'
+                    >
+                      {removendo ? 'Removendo...' : 'Sim, remover'}
+                    </button>
+                    <button
+                      type='button'
+                      disabled={removendo}
+                      onClick={() => setConfirmandoRemocao(false)}
+                      className='border border-line bg-white text-xs font-medium text-muted hover:text-ink px-3 py-1.5 rounded cursor-pointer'
+                    >
+                      Cancelar
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type='button'
+                  onClick={() => setConfirmandoRemocao(true)}
+                  className='w-full inline-flex items-center justify-center gap-2 border border-line hover:border-recusado text-muted hover:text-recusado text-sm font-medium py-2.5 rounded-lg transition-colors cursor-pointer'
+                >
+                  <FaTrash className='text-xs' /> Remover anúncio
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Historia, saude e ONG */}
+      {/* História, saúde e ONG */}
       <div className='grid grid-cols-1 lg:grid-cols-3 gap-5 mt-6'>
 
         <div className='bg-white border border-line rounded-xl p-5 lg:col-span-2'>
@@ -187,7 +222,7 @@ const Animal = () => {
               <AvatarOng ong={ong} className='w-8 h-8 rounded-full text-[10px]' />
               <div>
                 <p className='font-display font-semibold text-forest-800 leading-tight'>{ong.nome}</p>
-                <p className='text-[11px] text-muted'>{ong.cidade} - {ong.uf}</p>
+                <p className='text-[11px] text-muted'>{ong.cidade || 'Local não informado'}</p>
               </div>
             </div>
 
@@ -197,18 +232,22 @@ const Animal = () => {
               Ver perfil da ONG
             </Link>
 
-            <div className='border-t border-line my-4'></div>
+            {numeroWhats && (
+              <>
+                <div className='border-t border-line my-4'></div>
 
-            <p className='text-sm font-medium text-forest-800'>Fale com o protetor</p>
-            <a
-              href={`https://wa.me/${ong.telefone?.replace(/\D/g, '')}?text=${encodeURIComponent(`Olá! Tenho interesse em adotar o(a) ${pet.nome} que vi na Rede ADota.`)}`}
-              target='_blank'
-              rel='noreferrer'
-              className='flex items-center justify-center gap-2 bg-forest-700 hover:bg-forest-800 text-white text-sm font-medium py-2.5 rounded-lg transition-colors mt-3'
-            >
-              <FaWhatsapp /> Conversar pelo WhatsApp
-            </a>
-            <p className='text-[11px] text-muted text-center mt-2'>Você será redirecionado para o WhatsApp.</p>
+                <p className='text-sm font-medium text-forest-800'>Fale com o protetor</p>
+                <a
+                  href={`https://wa.me/${numeroWhats}?text=${encodeURIComponent(`Olá! Tenho interesse em adotar o(a) ${pet.nome} que vi na Rede ADota.`)}`}
+                  target='_blank'
+                  rel='noreferrer'
+                  className='flex items-center justify-center gap-2 bg-forest-700 hover:bg-forest-800 text-white text-sm font-medium py-2.5 rounded-lg transition-colors mt-3'
+                >
+                  <FaWhatsapp /> Conversar pelo WhatsApp
+                </a>
+                <p className='text-[11px] text-muted text-center mt-2'>Você será redirecionado para o WhatsApp.</p>
+              </>
+            )}
           </div>
         )}
       </div>

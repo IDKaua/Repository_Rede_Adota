@@ -1,11 +1,11 @@
 import React, { useContext, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { FaArrowLeft, FaCircleCheck, FaPaw, FaWhatsapp } from 'react-icons/fa6'
+import { FaArrowLeft, FaCheck, FaCircleCheck, FaImage, FaPaw, FaWhatsapp, FaXmark } from 'react-icons/fa6'
 import { toast } from 'react-toastify'
 import { AdocaoContext } from '../context/AdocaoContext'
 import AvatarOng from '../components/AvatarOng'
 import { assets } from '../assets/assets'
-import { gerarSigla, obterCor, whatsappOng } from '../utils/ong'
+import { whatsappOng } from '../utils/ong'
 
 const Campo = ({ id, rotulo, erro, textarea, opcoes, className = '', ...props }) => {
   const estilo = `w-full bg-white border rounded-lg px-4 py-3 text-sm outline-none transition-colors placeholder:text-muted ${erro ? 'border-recusado' : 'border-line focus:border-forest-500'}`;
@@ -39,15 +39,18 @@ const mascaraTelefone = (valor) => valor.replace(/\D/g, '').slice(0, 11)
   .replace(/^(\d{2})(\d)/, '($1) $2')
   .replace(/(\d{5})(\d)/, '$1-$2');
 
+const portes = ['Pequeno', 'Médio', 'Grande'];
 const vacinasComuns = ['Raiva', 'V8/V10', 'V4 felina'];
+const cuidadosOpcoes = ['Castrado', 'Vermifugado', 'Microchipado'];
+const MAX_FOTOS = 5;
 
 const camposVazios = {
   nome: '', cpf: '', email: '', telefone: '', endereco: '',
-  animal: '', especie: '', raca: '', idade: '', sexo: '', outrasVacinas: '', descricao: '',
+  animal: '', especie: '', raca: '', idade: '', sexo: '', porte: '',
+  outrasVacinas: '', descricao: '',
 };
 
 const Doar = () => {
-
   const { ongId } = useParams();
   const { buscarOng, enviarDoacao } = useContext(AdocaoContext);
 
@@ -55,10 +58,13 @@ const Doar = () => {
 
   const [dados, setDados] = useState(camposVazios);
   const [vacinas, setVacinas] = useState([]);
+  const [cuidados, setCuidados] = useState([]);
+  const [fotos, setFotos] = useState([]);
+  const [arrastando, setArrastando] = useState(false);
   const [erros, setErros] = useState({});
   const [aceite, setAceite] = useState(false);
-  const [enviado, setEnviado] = useState(false);
   const [enviando, setEnviando] = useState(false);
+  const [enviado, setEnviado] = useState(false);
 
   if (!ong) {
     return (
@@ -73,6 +79,8 @@ const Doar = () => {
     )
   }
 
+  const numeroWhats = whatsappOng(ong);
+
   const alterar = (campo, valor) => {
     setDados((anterior) => ({ ...anterior, [campo]: valor }));
     if (erros[campo]) setErros((anterior) => ({ ...anterior, [campo]: '' }));
@@ -84,6 +92,54 @@ const Doar = () => {
       : [...vacinas, vacina]);
   }
 
+  const alternarCuidado = (item) => {
+    setCuidados(cuidados.includes(item)
+      ? cuidados.filter((atual) => atual !== item)
+      : [...cuidados, item]);
+  }
+
+  const adicionarFotos = (lista) => {
+    const imagens = Array.from(lista).filter((arquivo) =>
+      ['image/png', 'image/jpeg', 'image/webp'].includes(arquivo.type)
+    );
+
+    if (imagens.length === 0) {
+      toast.error('Envie imagens no formato JPG, PNG ou WebP.');
+      return;
+    }
+
+    if (imagens.some((arquivo) => arquivo.size > 5 * 1024 * 1024)) {
+      toast.error('Cada foto precisa ter no máximo 5 MB.');
+      return;
+    }
+
+    const vagas = MAX_FOTOS - fotos.length;
+    if (vagas <= 0) {
+      toast.info(`Você já adicionou o limite de ${MAX_FOTOS} fotos.`);
+      return;
+    }
+    if (imagens.length > vagas) toast.info(`Você pode enviar até ${MAX_FOTOS} fotos.`);
+
+    const novas = imagens.slice(0, vagas).map((arquivo) => ({
+      arquivo,
+      previa: URL.createObjectURL(arquivo),
+    }));
+
+    setFotos((anterior) => [...anterior, ...novas]);
+    setErros((anterior) => ({ ...anterior, fotos: '' }));
+  }
+
+  const removerFoto = (indice) => {
+    URL.revokeObjectURL(fotos[indice].previa);
+    setFotos((anterior) => anterior.filter((_, atual) => atual !== indice));
+  }
+
+  const soltarFotos = (e) => {
+    e.preventDefault();
+    setArrastando(false);
+    adicionarFotos(e.dataTransfer.files);
+  }
+
   const validar = () => {
     const novos = {};
 
@@ -93,18 +149,20 @@ const Doar = () => {
     if (dados.telefone.replace(/\D/g, '').length < 10) novos.telefone = 'Informe um telefone com DDD.';
     if (!dados.endereco.trim()) novos.endereco = 'Informe o endereço completo.';
 
+    if (fotos.length === 0) novos.fotos = 'Adicione pelo menos uma foto do animal.';
     if (!dados.animal.trim()) novos.animal = 'Informe o nome do animal.';
     if (!dados.especie) novos.especie = 'Selecione a espécie.';
     if (!dados.raca.trim()) novos.raca = 'Informe a raça ou SRD.';
     if (!dados.idade.trim()) novos.idade = 'Informe a idade aproximada.';
     if (!dados.sexo) novos.sexo = 'Selecione o sexo.';
+    if (!dados.porte) novos.porte = 'Selecione o porte.';
     if (dados.descricao.trim().length < 20) novos.descricao = 'Conte um pouco sobre o animal, com pelo menos 20 caracteres.';
 
     setErros(novos);
     return Object.keys(novos).length === 0;
   }
 
-  const enviar = (e) => {
+  const enviar = async (e) => {
     e.preventDefault();
 
     if (!validar()) {
@@ -118,13 +176,17 @@ const Doar = () => {
     }
 
     setEnviando(true);
-    enviarDoacao(ong, { ...dados, vacinas }).then((sucesso) => {
-      setEnviando(false);
-      if (sucesso) {
-        setEnviado(true);
-        window.scrollTo(0, 0);
-      }
-    });
+    const sucesso = await enviarDoacao(
+      ong,
+      { ...dados, vacinas, cuidados },
+      fotos.map((foto) => foto.arquivo)
+    );
+    setEnviando(false);
+
+    if (sucesso) {
+      setEnviado(true);
+      window.scrollTo(0, 0);
+    }
   }
 
   return (
@@ -172,9 +234,8 @@ const Doar = () => {
               <FaCircleCheck className='text-aprovado text-4xl mx-auto' />
               <p className='font-display text-2xl font-bold text-forest-800 mt-4'>Formulário enviado!</p>
               <p className='text-sm text-muted leading-relaxed mt-2 max-w-md mx-auto'>
-                O formulário foi enviado para o e-mail cadastrado da{' '}
-                <span className='font-medium text-forest-800'>{ong.nome}</span>. A equipe avalia o
-                acolhimento do {dados.animal} e responde pelo telefone ou e-mail que você informou.
+                A <span className='font-medium text-forest-800'>{ong.nome}</span> recebeu as fotos e as informações
+                do(a) {dados.animal}. Assim que a equipe aprovar o acolhimento, o animal já fica disponível para adoção no perfil da ONG.
               </p>
 
               <div className='flex flex-wrap items-center justify-center gap-3 mt-6'>
@@ -184,14 +245,16 @@ const Doar = () => {
                 >
                   Voltar para a ONG
                 </Link>
-                <a
-                  href={`https://wa.me/${whatsappOng(ong)}?text=${encodeURIComponent(`Olá! Acabei de enviar um formulário de doação do(a) ${dados.animal} pela Rede ADota.`)}`}
-                  target='_blank'
-                  rel='noreferrer'
-                  className='flex items-center gap-2 border border-line hover:border-brand-500 text-sm font-medium px-5 py-2.5 rounded-lg transition-colors'
-                >
-                  <FaWhatsapp className='text-forest-700' /> Falar com a ONG
-                </a>
+                {numeroWhats && (
+                  <a
+                    href={`https://wa.me/${numeroWhats}?text=${encodeURIComponent(`Olá! Acabei de enviar um formulário de doação do(a) ${dados.animal} pela Rede ADota.`)}`}
+                    target='_blank'
+                    rel='noreferrer'
+                    className='flex items-center gap-2 border border-line hover:border-brand-500 text-sm font-medium px-5 py-2.5 rounded-lg transition-colors'
+                  >
+                    <FaWhatsapp className='text-forest-700' /> Falar com a ONG
+                  </a>
+                )}
               </div>
             </div>
           ) : (
@@ -243,7 +306,69 @@ const Doar = () => {
                   2. Dados do animal
                 </h2>
 
-                <div className='flex flex-col gap-4'>
+                <div className='flex flex-col gap-5'>
+                  {/* Upload de fotos do animal */}
+                  <div>
+                    <p className='text-xs font-medium text-muted mb-1.5'>FOTOS DO ANIMAL</p>
+                    <label
+                      htmlFor='fotos-doacao'
+                      onDragOver={(e) => { e.preventDefault(); setArrastando(true); }}
+                      onDragLeave={() => setArrastando(false)}
+                      onDrop={soltarFotos}
+                      className={`flex flex-col items-center justify-center text-center min-h-44 border-2 border-dashed rounded-lg p-5 cursor-pointer transition-colors ${erros.fotos ? 'border-recusado' : arrastando ? 'border-brand-500 bg-brand-50' : 'border-line hover:border-brand-500'}`}
+                    >
+                      {fotos.length > 0 ? (
+                        <img src={fotos[0].previa} alt='Foto principal do animal' className='w-full max-w-xs h-40 object-cover rounded-lg' />
+                      ) : (
+                        <span className='w-14 h-14 bg-forest-50 rounded-xl flex items-center justify-center text-forest-300 text-2xl'>
+                          <FaImage />
+                        </span>
+                      )}
+
+                      <span className='block text-sm font-medium text-forest-800 mt-3'>
+                        {fotos.length > 0 ? 'Adicionar mais fotos' : 'Clique para adicionar fotos do animal'}
+                      </span>
+                      <span className='block text-xs text-muted mt-0.5'>
+                        (ou arraste e solte) · JPG, PNG ou WebP até 5 MB, no máximo {MAX_FOTOS} fotos
+                      </span>
+
+                      <input
+                        id='fotos-doacao'
+                        type='file'
+                        multiple
+                        accept='image/png, image/jpeg, image/webp'
+                        onChange={(e) => { adicionarFotos(e.target.files); e.target.value = ''; }}
+                        className='hidden'
+                      />
+                    </label>
+                    {erros.fotos && <p className='text-xs text-recusado mt-1.5'>{erros.fotos}</p>}
+
+                    {fotos.length > 0 && (
+                      <div className='flex flex-wrap gap-3 mt-3'>
+                        {fotos.map((foto, indice) => (
+                          <div key={foto.previa} className='relative'>
+                            <img
+                              src={foto.previa}
+                              alt={`Foto ${indice + 1}`}
+                              className={`w-20 h-16 object-cover rounded-lg border-2 ${indice === 0 ? 'border-brand-500' : 'border-line'}`}
+                            />
+                            {indice === 0 && (
+                              <span className='absolute bottom-1 left-1 bg-brand-500 text-white text-[9px] font-semibold px-1.5 rounded'>CAPA</span>
+                            )}
+                            <button
+                              type='button'
+                              onClick={() => removerFoto(indice)}
+                              aria-label={`Remover foto ${indice + 1}`}
+                              className='absolute -top-2 -right-2 w-5 h-5 bg-white border border-line rounded-full flex items-center justify-center text-[10px] text-muted hover:text-recusado cursor-pointer'
+                            >
+                              <FaXmark />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
                   <div className='grid grid-cols-1 sm:grid-cols-2 gap-4'>
                     <Campo
                       id='animal' rotulo='NOME DO ANIMAL' type='text' placeholder='Ex: Thor' erro={erros.animal}
@@ -270,6 +395,44 @@ const Doar = () => {
                       opcoes={['Macho', 'Fêmea']}
                       value={dados.sexo} onChange={(e) => alterar('sexo', e.target.value)}
                     />
+                  </div>
+
+                  {/* Porte */}
+                  <div>
+                    <p className='text-xs font-medium text-muted mb-1.5'>PORTE</p>
+                    <div className='grid grid-cols-3 gap-3'>
+                      {portes.map((item) => (
+                        <button
+                          key={item}
+                          type='button'
+                          onClick={() => alterar('porte', item)}
+                          className={`border rounded-lg py-2.5 text-sm font-medium transition-colors cursor-pointer ${dados.porte === item ? 'border-brand-500 bg-brand-50 text-brand-700' : erros.porte ? 'border-recusado text-ink' : 'border-line text-ink hover:border-brand-300'}`}
+                        >
+                          {item}
+                        </button>
+                      ))}
+                    </div>
+                    {erros.porte && <p className='text-xs text-recusado mt-1.5'>{erros.porte}</p>}
+                  </div>
+
+                  {/* Cuidados / Saúde */}
+                  <div>
+                    <p className='text-xs font-medium text-muted mb-2'>SAÚDE E CUIDADOS (MARQUE O QUE O ANIMAL JÁ TEM)</p>
+                    <div className='flex flex-wrap gap-2'>
+                      {cuidadosOpcoes.map((item) => {
+                        const ativo = cuidados.includes(item);
+                        return (
+                          <button
+                            key={item}
+                            type='button'
+                            onClick={() => alternarCuidado(item)}
+                            className={`flex items-center gap-1.5 border rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${ativo ? 'border-forest-500 bg-forest-50 text-forest-800' : 'border-line text-muted hover:border-forest-300'}`}
+                          >
+                            {ativo && <FaCheck className='text-[9px]' />} {item}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
 
                   {/* Vacinas */}
@@ -300,7 +463,7 @@ const Doar = () => {
 
                   <Campo
                     id='descricao' rotulo='DESCRIÇÃO ADICIONAL' textarea erro={erros.descricao}
-                    placeholder='Conte o temperamento do animal, se é castrado, se já fez alguma cirurgia e o motivo da doação...'
+                    placeholder='Conte o temperamento do animal, histórico de saúde, se já fez alguma cirurgia e o motivo da doação...'
                     value={dados.descricao} onChange={(e) => alterar('descricao', e.target.value)}
                   />
                 </div>
@@ -313,16 +476,16 @@ const Doar = () => {
                   onChange={(e) => setAceite(e.target.checked)}
                   className='mt-1 accent-brand-500 cursor-pointer'
                 />
-                Concordo com os termos da doação responsável e autorizo o envio dos meus dados
-                para o e-mail da {ong.nome} avaliar o acolhimento do animal.
+                Concordo com os termos da doação responsável e autorizo o envio dos meus dados e fotos
+                para a {ong.nome} avaliar o acolhimento e divulgar o animal para adoção.
               </label>
 
               <button
                 type='submit'
                 disabled={enviando}
-                className='w-full bg-brand-500 hover:bg-brand-600 disabled:opacity-60 text-white text-sm font-medium py-3.5 rounded-lg transition-colors cursor-pointer'
+                className='w-full bg-brand-500 hover:bg-brand-600 disabled:opacity-60 disabled:cursor-wait text-white text-sm font-medium py-3.5 rounded-lg transition-colors cursor-pointer'
               >
-                {enviando ? 'Enviando para o e-mail da ONG...' : 'Enviar formulário de doação'}
+                {enviando ? 'Enviando formulário...' : 'Enviar formulário de doação'}
               </button>
 
               <p className='text-xs text-muted text-center -mt-3'>

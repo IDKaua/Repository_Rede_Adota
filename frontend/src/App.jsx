@@ -14,7 +14,6 @@ import Login from './pages/Login'
 import NovoEvento from './pages/NovoEvento'
 import Adotar from './pages/Adotar'
 import Doar from './pages/Doar'
-import FormularioAdocao from './pages/FormularioAdocao';
 import CadastrarAnimal from './pages/CadastrarAnimal'
 
 const App = () => {

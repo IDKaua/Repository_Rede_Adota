@@ -2,12 +2,20 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { defineConfig } from 'vite'
 
-// Dominios do ngrok liberados para compartilhar o site em testes.
-// Sem isso o Vite responde "Blocked request" para quem abre pelo link.
 const dominiosNgrok = ['.ngrok-free.app', '.ngrok-free.dev', '.ngrok.app', '.ngrok.io']
-const backendTarget = process.env.BACKEND_URL || 'http://localhost:5000'
+const destinoBackend = process.env.BACKEND_URL || process.env.VITE_PROXY_TARGET || 'http://localhost:5000'
 
-// https://vite.dev/config/
+const proxy = {
+  '/api': {
+    target: destinoBackend,
+    changeOrigin: true,
+  },
+  '/uploads': {
+    target: destinoBackend,
+    changeOrigin: true,
+  },
+}
+
 export default defineConfig({
   plugins: [
     react(),
@@ -16,29 +24,11 @@ export default defineConfig({
   server: {
     host: true,
     allowedHosts: dominiosNgrok,
-    proxy: {
-      '/api': {
-        target: backendTarget,
-        changeOrigin: true,
-      },
-      '/uploads': {
-        target: backendTarget,
-        changeOrigin: true,
-      },
-    },
+    proxy,
   },
   preview: {
     host: true,
     allowedHosts: dominiosNgrok,
-    proxy: {
-      '/api': {
-        target: backendTarget,
-        changeOrigin: true,
-      },
-      '/uploads': {
-        target: backendTarget,
-        changeOrigin: true,
-      },
-    },
+    proxy,
   },
 })

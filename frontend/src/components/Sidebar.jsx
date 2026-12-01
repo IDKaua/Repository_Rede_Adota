@@ -1,5 +1,5 @@
 import React, { useContext } from 'react'
-import { NavLink } from 'react-router-dom'
+import { Link, NavLink } from 'react-router-dom'
 import { FaPaw, FaHouse, FaCalendarDays, FaHandHoldingHeart, FaUsers, FaGear, FaXmark } from 'react-icons/fa6'
 import { AdocaoContext } from '../context/AdocaoContext'
 
@@ -11,22 +11,20 @@ const links = [
 ]
 
 const Sidebar = () => {
-
-  const { menuAberto, setMenuAberto } = useContext(AdocaoContext);
+  const { menuAberto, setMenuAberto, ongLogada } = useContext(AdocaoContext);
 
   return (
     <>
-      {/* Fundo escuro que fecha o menu no mobile */}
       {menuAberto && <div onClick={() => setMenuAberto(false)} className='fixed inset-0 bg-black/40 z-30 lg:hidden'></div>}
 
       <aside className={`fixed top-0 left-0 z-40 h-screen w-64 bg-sidebar text-white flex flex-col transition-transform duration-300 lg:translate-x-0 ${menuAberto ? 'translate-x-0' : '-translate-x-full'}`}>
 
         {/* Logo */}
         <div className='flex items-center justify-between px-5 py-6'>
-          <div className='flex items-center gap-2'>
+          <Link to='/' onClick={() => setMenuAberto(false)} className='flex items-center gap-2'>
             <FaPaw className='text-brand-500 text-xl' />
             <p className='font-display text-xl font-semibold'>Rede ADota</p>
-          </div>
+          </Link>
           <button onClick={() => setMenuAberto(false)} className='lg:hidden text-white/60 hover:text-white cursor-pointer'>
             <FaXmark />
           </button>
@@ -53,7 +51,7 @@ const Sidebar = () => {
           ))}
         </nav>
 
-        {/* Missão + configurações */}
+        {/* Missão + acesso rápido ao painel da ONG */}
         <div className='px-5 pb-6 flex flex-col gap-4'>
           <div className='border-t border-white/15 pt-5'>
             <div className='flex items-center gap-2 mb-2'>
@@ -62,10 +60,14 @@ const Sidebar = () => {
             </div>
             <p className='text-xs leading-relaxed text-white/55'>Conectando laços de amor e salvando vidas através da adoção responsável.</p>
           </div>
-          <button className='flex items-center gap-3 text-sm text-white/65 hover:text-white cursor-pointer'>
+          <Link
+            to={ongLogada ? `/ongs/${ongLogada.id}` : '/login'}
+            onClick={() => setMenuAberto(false)}
+            className='flex items-center gap-3 text-sm text-white/65 hover:text-white transition-colors'
+          >
             <FaGear />
-            <span>Configurações</span>
-          </button>
+            <span>{ongLogada ? 'Painel da ONG' : 'Área da ONG'}</span>
+          </Link>
         </div>
       </aside>
     </>

@@ -1,4 +1,5 @@
 import React from 'react'
+import { Link } from 'react-router-dom'
 import { FaHandHoldingHeart, FaBullseye, FaStar, FaPaw } from 'react-icons/fa6'
 
 const cartoes = [
@@ -10,6 +11,7 @@ const cartoes = [
     botao: 'bg-brand-500 hover:bg-brand-600',
     marcador: 'bg-brand-500',
     resumo: 'Conectar ONGs, protetores e adotantes em um só lugar.',
+    to: '/animais',
     itens: [
       'Adoção responsável e segura',
       'Apoio às ONGs cadastradas',
@@ -24,6 +26,7 @@ const cartoes = [
     botao: 'bg-forest-600 hover:bg-forest-700',
     marcador: 'bg-forest-600',
     resumo: 'Organizar todo o processo de adoção, do anúncio à entrega.',
+    to: '/eventos',
     itens: [
       'Divulgação de animais e eventos',
       'Solicitações com triagem',
@@ -38,6 +41,7 @@ const cartoes = [
     botao: 'bg-sun-500 hover:bg-sun-600',
     marcador: 'bg-sun-500',
     resumo: 'Uma plataforma feita junto com quem cuida dos animais.',
+    to: '/ongs',
     itens: [
       'Somente ONGs verificadas anunciam',
       'Filtros por porte, idade e bairro',
@@ -78,7 +82,7 @@ const SobreNos = () => {
 
             <div className='border-t border-forest-800/15 my-4'></div>
 
-            <ul className='text-sm text-ink flex flex-col gap-2'>
+            <ul className='text-sm text-ink flex flex-col gap-2 flex-1'>
               {cartao.itens.map((item) => (
                 <li key={item} className='flex items-start gap-2'>
                   <span className={`mt-1.5 w-1.5 h-1.5 rounded-full ${cartao.marcador} shrink-0`}></span>
@@ -88,9 +92,12 @@ const SobreNos = () => {
             </ul>
 
             <div className='flex justify-end mt-6'>
-              <button className={`${cartao.botao} text-white text-xs font-medium px-4 py-2 rounded-lg transition-colors cursor-pointer`}>
+              <Link
+                to={cartao.to}
+                className={`${cartao.botao} text-white text-xs font-medium px-4 py-2 rounded-lg transition-colors`}
+              >
                 Saiba mais
-              </button>
+              </Link>
             </div>
           </div>
         ))}

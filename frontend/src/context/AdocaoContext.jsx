@@ -1,12 +1,11 @@
 /* eslint-disable react-refresh/only-export-components */
-import { createContext, useState, useEffect } from "react";
+import { createContext, useState, useEffect, useCallback } from "react";
 import { toast } from "react-toastify";
-import api from "../services/api";
+import api, { urlMidia } from "../services/api";
 import { assets, capasEvento } from "../assets/assets";
 
 export const AdocaoContext = createContext();
 
-// Formata "2026-01-12" como "Seg, 12 jan", o formato usado nos cards
 const formatarData = (valor) => {
     if (!valor) return 'Data a definir';
     const [ano, mes, dia] = valor.split('-').map(Number);
@@ -14,14 +13,12 @@ const formatarData = (valor) => {
     const semana = data.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '');
     const mesCurto = data.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '');
     return `${semana.charAt(0).toUpperCase()}${semana.slice(1)}, ${String(dia).padStart(2, '0')} ${mesCurto}`;
-}
+};
 
-// Converte a linha do banco para o formato que as telas de eventos usam
 const normalizarEvento = (linha) => {
     let sobre = linha.descricao || '';
     let { tipo, publico, destaque } = linha;
 
-    // Eventos antigos guardavam tipo, público e animais juntos no fim da descrição
     const antigo = sobre.match(/^(.*?) \| Tipo: (.*?) \| Público: (.*?) \| Animais: (.*)$/s);
     if (!tipo && antigo) {
         [, sobre, tipo, publico, destaque] = antigo;
@@ -43,15 +40,14 @@ const normalizarEvento = (linha) => {
         destaque: destaque || '',
         publico: publico || 'Aberto ao público',
         inscricao: Boolean(publico) && publico !== 'Aberto ao público',
-        imagem: linha.url_imagem ? linha.url_imagem : (capasEvento[tipo] || assets.logo),
+        imagem: linha.url_imagem ? urlMidia(linha.url_imagem) : (capasEvento[tipo] || assets.logo),
         requisitos: Array.isArray(linha.requisitos) ? linha.requisitos : [],
         detalhes: Array.isArray(linha.detalhes) ? linha.detalhes : [],
         observacoes: linha.observacoes || '',
-    }
-}
+    };
+};
 
 const AdocaoContextProvider = (props) => {
-
     const [menuAberto, setMenuAberto] = useState(false);
     const [tema, setTema] = useState(() => localStorage.getItem('tema') || 'light');
 
@@ -63,10 +59,12 @@ const AdocaoContextProvider = (props) => {
     const alternarTema = () => {
         setTema((atual) => (atual === 'dark' ? 'light' : 'dark'));
     };
+
     const [pets, setPets] = useState([]);
     const [ongs, setListaOngs] = useState([]);
     const [eventos, setListaEventos] = useState([]);
     const [carregandoDados, setCarregandoDados] = useState(true);
+    const [ongLogada, setOngLogada] = useState(null);
 
     useEffect(() => {
         const carregarDadosDoBanco = async () => {
@@ -74,9 +72,9 @@ const AdocaoContextProvider = (props) => {
                 const [resPets, resOngs, resEventos] = await Promise.all([
                     api.get('/pets'),
                     api.get('/ongs'),
-                    api.get('/eventos') // Eventos integrados
+                    api.get('/eventos')
                 ]);
-                
+
                 setPets(resPets.data);
                 setListaOngs(resOngs.data);
                 setListaEventos(resEventos.data.map(normalizarEvento));
@@ -102,49 +100,147 @@ const AdocaoContextProvider = (props) => {
         carregarDadosDoBanco();
     }, []);
 
+    useEffect(() => {
+        const token = localStorage.getItem('token');
+        const ongSalva = localStorage.getItem('ong_logada');
+        if (token && ongSalva) {
+            try {
+                setOngLogada(JSON.parse(ongSalva));
+            } catch {
+                localStorage.removeItem('token');
+                localStorage.removeItem('ong_logada');
+            }
+        }
+    }, []);
+
     const [busca, setBusca] = useState('');
     const [especie, setEspecie] = useState('Todos');
     const [porte, setPorte] = useState('Todos');
     const [sexo, setSexo] = useState('Todos');
 
     const limparFiltros = () => {
-        setBusca(''); setEspecie('Todos'); setPorte('Todos'); setSexo('Todos');
-    }
+        setBusca('');
+        setEspecie('Todos');
+        setPorte('Todos');
+        setSexo('Todos');
+    };
 
     const filtrarPets = () => {
+        const termo = busca.trim().toLowerCase();
         return pets.filter((pet) => {
-            const termo = busca.trim().toLowerCase();
-            const combinaBusca = termo === '' || pet.nome.toLowerCase().includes(termo) || pet.raca.toLowerCase().includes(termo) || (pet.ong_cidade && pet.ong_cidade.toLowerCase().includes(termo));
+            const nome = (pet.nome || '').toLowerCase();
+            const raca = (pet.raca || '').toLowerCase();
+            const cidade = (pet.ong_cidade || '').toLowerCase();
+
+            const combinaBusca = termo === '' || nome.includes(termo) || raca.includes(termo) || cidade.includes(termo);
             const combinaEspecie = especie === 'Todos' || pet.especie === especie;
             const combinaPorte = porte === 'Todos' || pet.porte === porte;
             const combinaSexo = sexo === 'Todos' || pet.sexo === sexo;
             return combinaBusca && combinaEspecie && combinaPorte && combinaSexo;
-        })
-    }
+        });
+    };
 
-    const enviarDoacao = async (ong, formulario) => {
+    const enviarDoacao = async (ong, formulario, fotos = []) => {
         try {
-            await api.post('/solicitacoes/doacao', { ...formulario, id_ong: ong.id });
-            toast.success(`Formulário enviado para o e-mail de ${ong.nome}!`);
+            const dadosEnvio = new FormData();
+            dadosEnvio.append('id_ong', ong.id);
+
+            Object.entries(formulario).forEach(([campo, valor]) => {
+                if (valor === undefined || valor === null) return;
+                dadosEnvio.append(campo, Array.isArray(valor) ? JSON.stringify(valor) : valor);
+            });
+
+            fotos.forEach((foto) => dadosEnvio.append('fotos', foto));
+
+            await api.post('/solicitacoes/doacao', dadosEnvio);
+            toast.success(`Formulário de doação enviado para ${ong.nome}!`);
             return true;
         } catch (erro) {
+            console.error('Erro ao enviar doação:', erro);
             toast.error(erro.response?.data?.erro || 'Erro ao enviar o formulário de doação.');
             return false;
         }
-    }
+    };
 
     const enviarSolicitacao = async (pet, formulario) => {
         try {
             await api.post('/solicitacoes/adocao', { ...formulario, id_pet: pet.id, id_ong: pet.id_ong });
-            toast.success(`Solicitação enviada para o e-mail da ONG de ${pet.nome}!`);
+            toast.success(`Solicitação enviada para a ONG de ${pet.nome}!`);
             return true;
         } catch (erro) {
+            console.error('Erro ao enviar solicitação:', erro);
             toast.error(erro.response?.data?.erro || 'Erro ao enviar a solicitação de adoção.');
             return false;
         }
-    }
+    };
 
-    // Envia os dados e as fotos do animal; depois recarrega a lista para ele aparecer em Animais
+    const buscarSolicitacoesOng = useCallback(async (ongId) => {
+        try {
+            const resposta = await api.get(`/ongs/${ongId}/solicitacoes`);
+            return resposta.data;
+        } catch (erro) {
+            console.error('Erro ao buscar solicitações:', erro);
+            toast.error(erro.response?.data?.erro || 'Falha ao carregar as solicitações da ONG.');
+            return [];
+        }
+    }, []);
+
+    const atualizarStatusSolicitacao = useCallback(async (solicitacaoId, status) => {
+        try {
+            const resposta = await api.patch(`/solicitacoes/${solicitacaoId}/status`, { status });
+
+            if (resposta.data.petCriadoId) {
+                const resPets = await api.get('/pets');
+                setPets(resPets.data);
+            }
+
+            toast.success(resposta.data.mensagem || `Status alterado para ${status}!`);
+            return resposta.data.solicitacao;
+        } catch (erro) {
+            console.error('Erro ao atualizar status da solicitação:', erro);
+            toast.error(erro.response?.data?.erro || 'Não foi possível atualizar o status.');
+            return null;
+        }
+    }, []);
+
+    const removerPet = useCallback(async (petId) => {
+        try {
+            const resposta = await api.delete(`/pets/${petId}`);
+            setPets((anterior) => anterior.filter((item) => item.id !== petId));
+            toast.success(resposta.data.mensagem || 'Animal removido com sucesso!');
+            return true;
+        } catch (erro) {
+            console.error('Erro ao remover pet:', erro);
+            toast.error(erro.response?.data?.erro || 'Não foi possível remover o animal.');
+            return false;
+        }
+    }, []);
+
+    const removerEvento = useCallback(async (eventoId) => {
+        try {
+            const resposta = await api.delete(`/eventos/${eventoId}`);
+            setListaEventos((anterior) => anterior.filter((item) => item.id !== eventoId));
+            toast.success(resposta.data.mensagem || 'Evento removido com sucesso!');
+            return true;
+        } catch (erro) {
+            console.error('Erro ao remover evento:', erro);
+            toast.error(erro.response?.data?.erro || 'Não foi possível remover o evento.');
+            return false;
+        }
+    }, []);
+
+    const removerSolicitacao = useCallback(async (solicitacaoId) => {
+        try {
+            const resposta = await api.delete(`/solicitacoes/${solicitacaoId}`);
+            toast.success(resposta.data.mensagem || 'Solicitação removida com sucesso!');
+            return true;
+        } catch (erro) {
+            console.error('Erro ao remover solicitação:', erro);
+            toast.error(erro.response?.data?.erro || 'Não foi possível remover a solicitação.');
+            return false;
+        }
+    }, []);
+
     const cadastrarPet = async (dadosPet, fotos) => {
         try {
             const formulario = new FormData();
@@ -162,9 +258,8 @@ const AdocaoContextProvider = (props) => {
             toast.error(erro.response?.data?.erro || 'Erro ao cadastrar o animal. Tente novamente.');
             return null;
         }
-    }
+    };
 
-    // Envia o evento com a capa; depois recarrega a agenda para ele aparecer na lista e no perfil da ONG
     const criarEvento = async (dadosEvento, capa) => {
         try {
             const formulario = new FormData();
@@ -184,32 +279,29 @@ const AdocaoContextProvider = (props) => {
             toast.error(erro.response?.data?.erro || 'Erro ao publicar o evento. Tente novamente.');
             return null;
         }
-    }
+    };
 
     const buscarOng = (ongId) => ongs.find((item) => item.id === Number(ongId));
 
-    const recarregarOngs = async () => {
+    const recarregarOngs = useCallback(async () => {
         try {
             const resOngs = await api.get('/ongs');
             setListaOngs(resOngs.data);
         } catch (erro) {
             console.error('Erro ao recarregar ONGs:', erro);
         }
-    };
+    }, []);
 
     const atualizarOng = async (ongId, novosDados) => {
         try {
-            const token = localStorage.getItem('token');
-            const resposta = await api.put(`/ongs/${ongId}`, novosDados, {
-                headers: { 'Authorization': `Bearer ${token}` }
-            });
+            const resposta = await api.put(`/ongs/${ongId}`, novosDados);
 
             setListaOngs((anterior) => anterior.map((item) => item.id === ongId ? { ...item, ...resposta.data.ong } : item));
-            
+
             if (ongLogada && ongLogada.id === ongId) {
-                 const ongAtualizada = { ...ongLogada, ...resposta.data.ong };
-                 setOngLogada(ongAtualizada);
-                 localStorage.setItem('ong_logada', JSON.stringify(ongAtualizada));
+                const ongAtualizada = { ...ongLogada, ...resposta.data.ong };
+                setOngLogada(ongAtualizada);
+                localStorage.setItem('ong_logada', JSON.stringify(ongAtualizada));
             }
 
             toast.success(resposta.data.mensagem || 'Perfil da ONG atualizado!');
@@ -219,19 +311,14 @@ const AdocaoContextProvider = (props) => {
             toast.error(erro.response?.data?.erro || 'Erro ao atualizar o perfil. Tente novamente.');
             return false;
         }
-    }
-
-    const [ongLogada, setOngLogada] = useState(null);
+    };
 
     const atualizarFotoOng = async (ongId, arquivo) => {
         try {
-            const token = localStorage.getItem('token');
             const formulario = new FormData();
             formulario.append('foto', arquivo);
 
-            const resposta = await api.put(`/ongs/${ongId}/foto`, formulario, {
-                headers: token ? { 'Authorization': `Bearer ${token}` } : {}
-            });
+            const resposta = await api.put(`/ongs/${ongId}/foto`, formulario);
 
             const novaFoto = resposta.data.foto_perfil;
             setListaOngs((anterior) => anterior.map((item) => item.id === ongId ? { ...item, foto_perfil: novaFoto } : item));
@@ -249,35 +336,36 @@ const AdocaoContextProvider = (props) => {
             toast.error(erro.response?.data?.erro || 'Erro ao atualizar a foto de perfil.');
             return null;
         }
-    }
-
-    useEffect(() => {
-        const token = localStorage.getItem('token');
-        const ongSalva = localStorage.getItem('ong_logada');
-        if (token && ongSalva) setOngLogada(JSON.parse(ongSalva));
-    }, []);
+    };
 
     const entrarComoOng = (dadosDaOng) => {
         setOngLogada(dadosDaOng);
         localStorage.setItem('ong_logada', JSON.stringify(dadosDaOng));
-    }
+    };
 
     const sairDaConta = () => {
         setOngLogada(null);
         localStorage.removeItem('token');
         localStorage.removeItem('ong_logada');
         toast.info('Você saiu da conta.');
-    }
+    };
 
     const value = {
-        pets, ongs, eventos, criarEvento, cadastrarPet, menuAberto, setMenuAberto, tema, alternarTema, busca, setBusca, especie, setEspecie, porte, setPorte, sexo, setSexo, limparFiltros, filtrarPets, enviarDoacao, enviarSolicitacao, buscarOng, recarregarOngs, atualizarOng, atualizarFotoOng, ongLogada, entrarComoOng, sairDaConta, carregandoDados
-    }
+        pets, ongs, eventos, criarEvento, cadastrarPet,
+        removerPet, removerEvento, removerSolicitacao,
+        menuAberto, setMenuAberto, tema, alternarTema,
+        busca, setBusca, especie, setEspecie, porte, setPorte, sexo, setSexo,
+        limparFiltros, filtrarPets, enviarDoacao, enviarSolicitacao,
+        buscarSolicitacoesOng, atualizarStatusSolicitacao,
+        buscarOng, recarregarOngs, atualizarOng, atualizarFotoOng,
+        ongLogada, entrarComoOng, sairDaConta, carregandoDados
+    };
 
     return (
         <AdocaoContext.Provider value={value}>
             {props.children}
         </AdocaoContext.Provider>
-    )
-}
+    );
+};
 
 export default AdocaoContextProvider;

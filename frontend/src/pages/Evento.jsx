@@ -1,12 +1,14 @@
-import React, { useContext, useEffect } from 'react'
-import { Link, useParams } from 'react-router-dom'
-import { FaArrowLeft, FaCalendarDays, FaCheck, FaClock, FaFileLines, FaHeart, FaLocationDot, FaMoneyBillWave, FaPaw, FaScissors, FaSyringe, FaTriangleExclamation, FaUsers, FaWhatsapp } from 'react-icons/fa6'
+import React, { useContext, useEffect, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import {
+  FaArrowLeft, FaCalendarDays, FaCheck, FaClock, FaFileLines, FaHeart, FaLocationDot,
+  FaMoneyBillWave, FaPaw, FaScissors, FaSyringe, FaTrash, FaTriangleExclamation, FaUsers, FaWhatsapp,
+} from 'react-icons/fa6'
 import { AdocaoContext } from '../context/AdocaoContext'
 import AvatarOng from '../components/AvatarOng'
 import EventoCard from '../components/EventoCard'
-import { gerarSigla, obterCor, whatsappOng } from '../utils/ong'
+import { whatsappOng } from '../utils/ong'
 
-// Icones usados pelos detalhes especificos de cada tipo de evento
 const icones = {
   seringa: <FaSyringe />,
   tesoura: <FaScissors />,
@@ -17,7 +19,6 @@ const icones = {
   pata: <FaPaw />,
 }
 
-// Linha de informacao da ficha (icone + rotulo + valor)
 const Linha = ({ icone, rotulo, valor }) => (
   <div className='flex items-start gap-3'>
     <span className='text-brand-500 mt-0.5'>{icone}</span>
@@ -29,14 +30,17 @@ const Linha = ({ icone, rotulo, valor }) => (
 )
 
 const Evento = () => {
-
   const { eventoId } = useParams();
-  const { eventos, buscarOng } = useContext(AdocaoContext);
+  const navigate = useNavigate();
+  const { eventos, buscarOng, ongLogada, removerEvento } = useContext(AdocaoContext);
 
   const evento = eventos.find((item) => item.id === Number(eventoId));
+  const [confirmandoRemocao, setConfirmandoRemocao] = useState(false);
+  const [removendo, setRemovendo] = useState(false);
 
   useEffect(() => {
     window.scrollTo(0, 0);
+    setConfirmandoRemocao(false);
   }, [eventoId]);
 
   if (!evento) {
@@ -51,7 +55,16 @@ const Evento = () => {
   }
 
   const ong = buscarOng(evento.id_ong);
+  const ehDona = Boolean(ongLogada && ongLogada.id === evento.id_ong);
   const outros = eventos.filter((item) => item.id !== evento.id).slice(0, 3);
+  const numeroWhats = whatsappOng(ong);
+
+  const confirmarRemocao = async () => {
+    setRemovendo(true);
+    const ok = await removerEvento(evento.id);
+    setRemovendo(false);
+    if (ok) navigate(`/ongs/${evento.id_ong}`);
+  };
 
   return (
     <div className='px-4 sm:px-6 lg:px-8 py-6'>
@@ -63,7 +76,6 @@ const Evento = () => {
       {/* Foto + ficha */}
       <div className='flex flex-col lg:flex-row gap-6'>
 
-        {/* A moldura acompanha o tamanho da foto, sem sobrar espaço em branco */}
         <div className='flex-1 flex justify-center'>
           <img
             src={evento.imagem}
@@ -86,17 +98,52 @@ const Evento = () => {
             <Linha icone={<FaClock />} rotulo='Horário' valor={evento.horario} />
             <Linha icone={<FaLocationDot />} rotulo='Local' valor={evento.local} />
 
-            {/* Informações que mudam conforme o tipo: vacinação, castração ou adoção */}
             {evento.detalhes.map((detalhe) => (
               <Linha key={detalhe.rotulo} icone={icones[detalhe.icone]} rotulo={detalhe.rotulo} valor={detalhe.valor} />
             ))}
 
             <Linha icone={<FaUsers />} rotulo='Acesso' valor={evento.publico} />
           </div>
+
+          {ehDona && (
+            <div className='mt-5 pt-4 border-t border-line'>
+              {confirmandoRemocao ? (
+                <div className='bg-surface border border-recusado/40 rounded-lg p-3 flex items-center justify-between gap-2'>
+                  <span className='text-xs font-medium text-recusado'>Remover evento?</span>
+                  <div className='flex items-center gap-2'>
+                    <button
+                      type='button'
+                      disabled={removendo}
+                      onClick={confirmarRemocao}
+                      className='bg-recusado hover:opacity-90 disabled:opacity-50 text-white text-xs font-medium px-3 py-1.5 rounded cursor-pointer'
+                    >
+                      {removendo ? 'Removendo...' : 'Sim, remover'}
+                    </button>
+                    <button
+                      type='button'
+                      disabled={removendo}
+                      onClick={() => setConfirmandoRemocao(false)}
+                      className='border border-line bg-white text-xs font-medium text-muted hover:text-ink px-3 py-1.5 rounded cursor-pointer'
+                    >
+                      Cancelar
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type='button'
+                  onClick={() => setConfirmandoRemocao(true)}
+                  className='w-full inline-flex items-center justify-center gap-2 border border-line hover:border-recusado text-muted hover:text-recusado text-sm font-medium py-2.5 rounded-lg transition-colors cursor-pointer'
+                >
+                  <FaTrash className='text-xs' /> Remover evento
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Descricao, requisitos e ONG */}
+      {/* Descrição, requisitos e ONG */}
       <div className='grid grid-cols-1 lg:grid-cols-3 gap-5 mt-6'>
 
         <div className='bg-white border border-line rounded-xl p-5'>
@@ -119,35 +166,39 @@ const Evento = () => {
         </div>
 
         {ong && (
-        <div className='bg-white border border-line rounded-xl p-5 flex flex-col'>
-          <p className='text-[11px] text-muted mb-2'>Organizado por</p>
+          <div className='bg-white border border-line rounded-xl p-5 flex flex-col'>
+            <p className='text-[11px] text-muted mb-2'>Organizado por</p>
 
-          <div className='flex items-center gap-2'>
-            <AvatarOng ong={ong} className='w-8 h-8 rounded-full text-[10px]' />
-            <div>
-              <p className='font-display font-semibold text-forest-800 leading-tight'>{ong.nome}</p>
-              <p className='text-[11px] text-muted'>{ong.cidade || 'Local não informado'}</p>
+            <div className='flex items-center gap-2'>
+              <AvatarOng ong={ong} className='w-8 h-8 rounded-full text-[10px]' />
+              <div>
+                <p className='font-display font-semibold text-forest-800 leading-tight'>{ong.nome}</p>
+                <p className='text-[11px] text-muted'>{ong.cidade || 'Local não informado'}</p>
+              </div>
             </div>
+
+            <p className='text-sm text-muted leading-relaxed mt-3'>{ong.descricao}</p>
+
+            <Link to={`/ongs/${ong.id}`} className='text-sm font-medium text-brand-600 hover:text-brand-700 underline mt-3'>
+              Ver perfil da ONG
+            </Link>
+
+            {numeroWhats && (
+              <>
+                <div className='border-t border-line my-4'></div>
+
+                <p className='text-sm font-medium text-forest-800'>Dúvidas sobre o evento?</p>
+                <a
+                  href={`https://wa.me/${numeroWhats}?text=${encodeURIComponent(`Olá! Tenho uma dúvida sobre o evento "${evento.titulo}" que vi na Rede ADota.`)}`}
+                  target='_blank'
+                  rel='noreferrer'
+                  className='flex items-center justify-center gap-2 bg-forest-700 hover:bg-forest-800 text-white text-sm font-medium py-2.5 rounded-lg transition-colors mt-3'
+                >
+                  <FaWhatsapp /> Falar com a ONG
+                </a>
+              </>
+            )}
           </div>
-
-          <p className='text-sm text-muted leading-relaxed mt-3'>{ong.descricao}</p>
-
-          <Link to={`/ongs/${ong.id}`} className='text-sm font-medium text-brand-600 hover:text-brand-700 underline mt-3'>
-            Ver perfil da ONG
-          </Link>
-
-          <div className='border-t border-line my-4'></div>
-
-          <p className='text-sm font-medium text-forest-800'>Dúvidas sobre o evento?</p>
-          <a
-            href={`https://wa.me/${whatsappOng(ong)}?text=${encodeURIComponent(`Olá! Tenho uma dúvida sobre o evento "${evento.titulo}" que vi na Rede ADota.`)}`}
-            target='_blank'
-            rel='noreferrer'
-            className='flex items-center justify-center gap-2 bg-forest-700 hover:bg-forest-800 text-white text-sm font-medium py-2.5 rounded-lg transition-colors mt-3'
-          >
-            <FaWhatsapp /> Falar com a ONG
-          </a>
-        </div>
         )}
       </div>
 

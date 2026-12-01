@@ -6,27 +6,12 @@ import AvatarOng from '../components/AvatarOng'
 import Title from '../components/Title'
 import FiltroPets from '../components/FiltroPets'
 import PetCard from '../components/PetCard'
+import { gerarSigla, obterCor } from '../utils/ong'
 
 const Animais = () => {
-
   const { pets, ongs, especie, setEspecie, filtrarPets } = useContext(AdocaoContext);
-
   const petsFiltrados = filtrarPets();
 
-  // Funções auxiliares para gerar sigla e cor da ONG (caso não venham do banco)
-  const gerarSigla = (nome) => {
-    if (!nome) return 'ON';
-    const palavras = nome.split(' ');
-    if (palavras.length >= 2) return (palavras[0][0] + palavras[1][0]).toUpperCase();
-    return nome.substring(0, 2).toUpperCase();
-  };
-
-  const obterCor = (id) => {
-    const cores = ['bg-brand-500', 'bg-forest-500', 'bg-blue-500', 'bg-orange-500', 'bg-purple-500'];
-    return cores[(id || 0) % cores.length];
-  };
-
-  // As abas usam o total geral, os selects de filtro atuam sobre a listagem
   const abas = [
     { valor: 'Todos', label: 'Todos os Pets', total: pets.length },
     { valor: 'Cachorro', label: 'Cachorros', total: pets.filter((p) => p.especie === 'Cachorro').length },
@@ -64,7 +49,6 @@ const Animais = () => {
         <p className='text-sm text-muted py-10 text-center'>Nenhum animal encontrado com os filtros selecionados.</p>
       ) : (
         ongs.map((ong) => {
-          // Alterado de pet.ong para pet.id_ong
           const petsDaOng = petsFiltrados.filter((pet) => pet.id_ong === ong.id);
           if (petsDaOng.length === 0) return null;
 
@@ -74,7 +58,7 @@ const Animais = () => {
                 <AvatarOng ong={ong} className='w-7 h-7 rounded-full text-[10px]' />
                 <div>
                   <p className='text-sm font-semibold text-forest-800 group-hover:text-brand-600 transition-colors'>{ong.nome}</p>
-                  <p className='text-[11px] text-muted'>{petsDaOng.length} animais disponíveis</p>
+                  <p className='text-[11px] text-muted'>{petsDaOng.length} {petsDaOng.length === 1 ? 'animal disponível' : 'animais disponíveis'}</p>
                 </div>
               </Link>
 

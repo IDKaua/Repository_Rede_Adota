@@ -3,11 +3,10 @@ import { Link, useNavigate } from 'react-router-dom'
 import { FaArrowLeft, FaEye, FaEyeSlash, FaPaw } from 'react-icons/fa6'
 import { toast } from 'react-toastify'
 import axios from 'axios'
-import api from '../services/api' // Usa o axios configurado para a nossa API
+import api from '../services/api'
 import { AdocaoContext } from '../context/AdocaoContext'
 import { assets } from '../assets/assets'
 
-// Campo de texto padrao (rotulo + input + mensagem de erro)
 const Campo = ({ id, rotulo, erro, className = '', ...props }) => (
   <div className={className}>
     <label htmlFor={id} className='block text-xs font-medium text-muted mb-1.5'>{rotulo}</label>
@@ -40,7 +39,6 @@ const camposVazios = {
   cep: '', rua: '', numero: '', bairro: '', complemento: '', cidade: '', uf: '',
 };
 
-// Uma tela só: o estado "modo" troca entre entrar e cadastrar, sem mudar de página
 const Login = ({ modoInicial = 'Login' }) => {
 
   const { entrarComoOng, recarregarOngs } = useContext(AdocaoContext);
@@ -51,7 +49,7 @@ const Login = ({ modoInicial = 'Login' }) => {
   const [erros, setErros] = useState({});
   const [mostrarSenha, setMostrarSenha] = useState(false);
   const [buscandoCep, setBuscandoCep] = useState(false);
-  const [loading, setLoading] = useState(false); // Adicionado para bloquear o botão durante o envio
+  const [loading, setLoading] = useState(false);
 
   const cadastrando = modo === 'Cadastro';
 
@@ -65,7 +63,6 @@ const Login = ({ modoInicial = 'Login' }) => {
     if (erros[campo]) setErros((anterior) => ({ ...anterior, [campo]: '' }));
   }
 
-  // Busca o endereço quando o CEP fica completo
   const preencherPeloCep = async (valor) => {
     const numeros = valor.replace(/\D/g, '');
     if (numeros.length !== 8) return;
@@ -84,7 +81,7 @@ const Login = ({ modoInicial = 'Login' }) => {
         setErros((anterior) => ({ ...anterior, rua: '', bairro: '', cidade: '', uf: '' }));
       }
     } catch {
-      // Sem internet ou serviço fora do ar: a ONG preenche o endereço na mão
+      // Sem internet ou serviço fora do ar: a ONG preenche o endereço manualmente
     } finally {
       setBuscandoCep(false);
     }
@@ -130,10 +127,9 @@ const Login = ({ modoInicial = 'Login' }) => {
 
     if (cadastrando) {
       try {
-        // Envia os dados para a API (PostgreSQL)
         const resposta = await api.post('/ongs/cadastro', {
           nome: dados.nome,
-          cnpj: dados.cnpj.replace(/\D/g, ''), // Envia só os números para o banco
+          cnpj: dados.cnpj.replace(/\D/g, ''),
           telefone: dados.telefone,
           email: dados.email,
           senha: dados.senha,
@@ -158,25 +154,18 @@ const Login = ({ modoInicial = 'Login' }) => {
       return;
     }
 
-    // LOGICA DE LOGIN (Se não estiver a cadastrar)
     try {
-      // Faz o pedido à nova rota do Node.js
       const resposta = await api.post('/ongs/login', {
-        cnpj: dados.cnpj.replace(/\D/g, ''), // Limpa a pontuação do CNPJ
+        cnpj: dados.cnpj.replace(/\D/g, ''),
         senha: dados.senha
       });
 
-      // Se der sucesso, guarda o token no navegador para o utilizador não perder a sessão
       localStorage.setItem('token', resposta.data.token);
-      
+      entrarComoOng(resposta.data.ong);
+      await recarregarOngs();
+
       toast.success(resposta.data.mensagem);
-      
-      // Aqui atualizamos o Contexto com os dados verdadeiros da ONG que vieram do banco
-      entrarComoOng(resposta.data.ong); 
-      
-      // Redireciona para a página inicial
       navigate('/');
-      
     } catch (erro) {
       console.error('Erro no login:', erro);
       toast.error(erro.response?.data?.erro || 'Erro ao tentar aceder. Verifique os seus dados.');
@@ -231,7 +220,6 @@ const Login = ({ modoInicial = 'Login' }) => {
 
             <form onSubmit={enviar} noValidate className='mt-8 flex flex-col gap-4'>
 
-              {/* Só no cadastro */}
               {cadastrando && (
                 <Campo
                   id='nome' rotulo='NOME DA ONG' type='text' placeholder='Ex: Amigos dos Animais'
@@ -311,7 +299,6 @@ const Login = ({ modoInicial = 'Login' }) => {
                 )}
               </div>
 
-              {/* Endereço, só no cadastro */}
               {cadastrando && (
                 <>
                   <p className='text-sm font-medium text-forest-800 border-t border-line pt-4 mt-1'>Endereço da sede</p>
@@ -375,7 +362,6 @@ const Login = ({ modoInicial = 'Login' }) => {
               </button>
             </form>
 
-            {/* Troca entre entrar e cadastrar, sem sair da tela */}
             <p className='text-sm text-muted text-center mt-6'>
               {cadastrando ? 'Sua ONG já faz parte da rede? ' : 'Sua ONG ainda não faz parte da rede? '}
               <button

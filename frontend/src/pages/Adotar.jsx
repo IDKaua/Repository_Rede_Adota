@@ -4,6 +4,7 @@ import { FaArrowLeft, FaCircleCheck, FaPaw, FaWhatsapp } from 'react-icons/fa6'
 import { toast } from 'react-toastify'
 import { AdocaoContext } from '../context/AdocaoContext'
 import formularioImagem from '../assets/logo.png'
+import { urlMidia } from '../services/api'
 import { whatsappOng } from '../utils/ong'
 
 const formatarIdade = (meses) => {
@@ -52,7 +53,6 @@ const camposVazios = {
 };
 
 const Adotar = () => {
-
   const { petId } = useParams();
   const { pets, buscarOng, enviarSolicitacao } = useContext(AdocaoContext);
 
@@ -61,8 +61,8 @@ const Adotar = () => {
   const [dados, setDados] = useState(camposVazios);
   const [erros, setErros] = useState({});
   const [aceite, setAceite] = useState(false);
-  const [enviada, setEnviada] = useState(false);
   const [enviando, setEnviando] = useState(false);
+  const [enviada, setEnviada] = useState(false);
 
   if (!pet) {
     return (
@@ -77,9 +77,9 @@ const Adotar = () => {
     )
   }
 
-  // Se a lista de ONGs ainda não carregou, usa o nome que já vem junto com o pet
   const ong = buscarOng(pet.id_ong) || { nome: pet.ong_nome };
   const fotoCapa = pet.fotos?.find((foto) => foto.foto_capa) || pet.fotos?.[0];
+  const numeroWhats = whatsappOng(ong);
 
   const alterar = (campo, valor) => {
     setDados((anterior) => ({ ...anterior, [campo]: valor }));
@@ -104,7 +104,7 @@ const Adotar = () => {
     return Object.keys(novos).length === 0;
   }
 
-  const enviar = (e) => {
+  const enviar = async (e) => {
     e.preventDefault();
 
     if (!validar()) {
@@ -118,13 +118,13 @@ const Adotar = () => {
     }
 
     setEnviando(true);
-    enviarSolicitacao(pet, dados).then((sucesso) => {
-      setEnviando(false);
-      if (sucesso) {
-        setEnviada(true);
-        window.scrollTo(0, 0);
-      }
-    });
+    const sucesso = await enviarSolicitacao(pet, dados);
+    setEnviando(false);
+
+    if (sucesso) {
+      setEnviada(true);
+      window.scrollTo(0, 0);
+    }
   }
 
   return (
@@ -160,7 +160,7 @@ const Adotar = () => {
           {/* Resumo do animal escolhido */}
           <div className='bg-white border border-line rounded-xl p-4 flex items-center gap-4'>
             {fotoCapa
-              ? <img src={fotoCapa.url_foto} alt={pet.nome} className='w-20 h-20 object-cover rounded-lg' />
+              ? <img src={urlMidia(fotoCapa.url_foto)} alt={pet.nome} className='w-20 h-20 object-cover rounded-lg' />
               : <span className='w-20 h-20 bg-forest-50 rounded-lg flex items-center justify-center text-forest-300 text-2xl shrink-0'><FaPaw /></span>}
             <div className='min-w-0'>
               <p className='text-[11px] text-muted'>Solicitação de adoção para</p>
@@ -172,14 +172,13 @@ const Adotar = () => {
           </div>
 
           {enviada ? (
-            /* Confirmação, no lugar do formulário */
             <div className='bg-white border border-line rounded-xl p-8 mt-5 text-center'>
               <FaCircleCheck className='text-aprovado text-4xl mx-auto' />
               <p className='font-display text-2xl font-bold text-forest-800 mt-4'>Solicitação enviada!</p>
               <p className='text-sm text-muted leading-relaxed mt-2 max-w-md mx-auto'>
-                O formulário foi enviado para o e-mail cadastrado da{' '}
+                O formulário foi enviado para a{' '}
                 <span className='font-medium text-forest-800'>{ong.nome}</span>. A equipe analisa o pedido
-                de adoção do {pet.nome} e responde pelo telefone ou e-mail que você informou.
+                de adoção do(a) {pet.nome} e responde pelo telefone ou e-mail que você informou.
               </p>
 
               <div className='flex flex-wrap items-center justify-center gap-3 mt-6'>
@@ -189,14 +188,16 @@ const Adotar = () => {
                 >
                   Ver outros animais
                 </Link>
-                <a
-                  href={`https://wa.me/${whatsappOng(ong)}?text=${encodeURIComponent(`Olá! Acabei de enviar uma solicitação de adoção do(a) ${pet.nome} pela Rede ADota.`)}`}
-                  target='_blank'
-                  rel='noreferrer'
-                  className='flex items-center gap-2 border border-line hover:border-brand-500 text-sm font-medium px-5 py-2.5 rounded-lg transition-colors'
-                >
-                  <FaWhatsapp className='text-forest-700' /> Falar com a ONG
-                </a>
+                {numeroWhats && (
+                  <a
+                    href={`https://wa.me/${numeroWhats}?text=${encodeURIComponent(`Olá! Acabei de enviar uma solicitação de adoção do(a) ${pet.nome} pela Rede ADota.`)}`}
+                    target='_blank'
+                    rel='noreferrer'
+                    className='flex items-center gap-2 border border-line hover:border-brand-500 text-sm font-medium px-5 py-2.5 rounded-lg transition-colors'
+                  >
+                    <FaWhatsapp className='text-forest-700' /> Falar com a ONG
+                  </a>
+                )}
               </div>
             </div>
           ) : (
@@ -305,16 +306,16 @@ const Adotar = () => {
                   onChange={(e) => setAceite(e.target.checked)}
                   className='mt-1 accent-brand-500 cursor-pointer'
                 />
-                Concordo que meus dados sejam enviados para o e-mail da {ong.nome} com o objetivo
+                Concordo que meus dados sejam enviados para a {ong.nome} com o objetivo
                 de analisar esta adoção, e confirmo que as informações são verdadeiras.
               </label>
 
               <button
                 type='submit'
                 disabled={enviando}
-                className='w-full bg-brand-500 hover:bg-brand-600 disabled:opacity-60 text-white text-sm font-medium py-3.5 rounded-lg transition-colors cursor-pointer'
+                className='w-full bg-brand-500 hover:bg-brand-600 disabled:opacity-60 disabled:cursor-wait text-white text-sm font-medium py-3.5 rounded-lg transition-colors cursor-pointer'
               >
-                {enviando ? 'Enviando para o e-mail da ONG...' : 'Enviar solicitação de adoção'}
+                {enviando ? 'Enviando solicitação...' : 'Enviar solicitação de adoção'}
               </button>
 
               <p className='text-xs text-muted text-center -mt-3'>

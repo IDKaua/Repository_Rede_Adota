@@ -1,38 +1,49 @@
 import React, { useContext, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
-  FaAngleLeft, FaAngleRight, FaArrowLeft, FaArrowRight, FaCamera, FaCircleCheck, FaEnvelope, FaFacebook, FaFileLines, FaGlobe,
-  FaHandHoldingHeart, FaHeart, FaInstagram, FaLocationDot, FaPaw, FaPencil, FaPhone, FaPlus,
-  FaQrcode, FaShieldHalved, FaWhatsapp,
+  FaAngleLeft, FaAngleRight, FaArrowLeft, FaArrowRight, FaCamera, FaCheck,
+  FaCircleCheck, FaClock, FaEnvelope, FaFacebook, FaFileLines, FaGlobe,
+  FaHandHoldingHeart, FaHeart, FaHouse, FaInstagram, FaLocationDot, FaPaw,
+  FaPencil, FaPhone, FaPlus, FaQrcode, FaShieldHalved, FaSyringe, FaTrash,
+  FaWhatsapp, FaXmark,
 } from 'react-icons/fa6'
 import { toast } from 'react-toastify'
 import { AdocaoContext } from '../context/AdocaoContext'
 import PetCard from '../components/PetCard'
 import EventoCard from '../components/EventoCard'
 import AvatarOng from '../components/AvatarOng'
+import { urlMidia } from '../services/api'
+import { formatarCnpj, whatsappNumero, whatsappOng } from '../utils/ong'
 
-const abas = ['Sobre', 'Animais', 'Eventos'];
-
-const formatarCnpj = (valor = '') => {
-  const v = String(valor).replace(/\D/g, '');
-  if (v.length !== 14) return valor;
-  return v.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5');
+const formatarDataHora = (valor) => {
+  if (!valor) return '';
+  const data = new Date(valor);
+  if (Number.isNaN(data.getTime())) return '';
+  return data.toLocaleString('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
 };
 
-// Funções auxiliares para cor e sigla
-const gerarSigla = (nome) => {
-  if (!nome) return 'ON';
-  const palavras = nome.split(' ');
-  if (palavras.length >= 2) return (palavras[0][0] + palavras[1][0]).toUpperCase();
-  return nome.substring(0, 2).toUpperCase();
+const estiloStatus = (status) => {
+  if (status === 'Aprovado') return 'bg-aprovado/15 text-aprovado border-aprovado/30';
+  if (status === 'Recusado') return 'bg-recusado/15 text-recusado border-recusado/30';
+  return 'bg-solicitado/15 text-solicitado border-solicitado/30';
 };
 
-const obterCor = (id) => {
-  const cores = ['bg-brand-500', 'bg-forest-500', 'bg-blue-500', 'bg-orange-500', 'bg-purple-500'];
-  return cores[(id || 0) % cores.length];
+const linkWhatsappSolicitante = (solicitacao, nomeOng) => {
+  const numero = whatsappNumero(solicitacao.telefone);
+  if (!numero) return null;
+  const assunto = solicitacao.tipo === 'Adoção'
+    ? `sua solicitação de adoção${solicitacao.pet_nome ? ` do(a) ${solicitacao.pet_nome}` : ''}`
+    : `seu formulário de doação${solicitacao.nome_animal ? ` do(a) ${solicitacao.nome_animal}` : ''}`;
+  const texto = `Olá, ${solicitacao.nome_completo}! Somos da ${nomeOng} (Rede ADota) e estamos entrando em contato sobre ${assunto}.`;
+  return `https://wa.me/${numero}?text=${encodeURIComponent(texto)}`;
 };
 
-// Campo usado no modo de edição do perfil
 const Campo = ({ id, rotulo, textarea, className = '', ...props }) => (
   <div className={className}>
     <label htmlFor={id} className='block text-xs font-medium text-muted mb-1.5'>{rotulo}</label>
@@ -42,11 +53,31 @@ const Campo = ({ id, rotulo, textarea, className = '', ...props }) => (
   </div>
 )
 
-const Ong = () => {
+const DadoFormulario = ({ rotulo, valor, className = '' }) => (
+  <div className={className}>
+    <p className='text-[10px] font-bold tracking-wider uppercase text-muted'>{rotulo}</p>
+    <p className='text-sm text-forest-800 mt-0.5 whitespace-pre-wrap'>{valor || 'Não informado'}</p>
+  </div>
+)
 
+const ItemCheck = ({ rotulo, ok }) => (
+  <span className={`inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full border ${ok ? 'bg-aprovado/10 border-aprovado/30 text-forest-800 font-medium' : 'bg-surface border-line text-muted'}`}>
+    <span className={`w-3.5 h-3.5 rounded-full flex items-center justify-center text-[8px] text-white ${ok ? 'bg-aprovado' : 'bg-muted/40'}`}>
+      {ok ? <FaCheck /> : <FaXmark />}
+    </span>
+    {rotulo}
+  </span>
+)
+
+const Ong = () => {
   const { ongId } = useParams();
   const navigate = useNavigate();
-  const { pets, eventos, buscarOng, atualizarOng, atualizarFotoOng, ongLogada } = useContext(AdocaoContext);
+  const {
+    pets, eventos, buscarOng, atualizarOng, atualizarFotoOng, ongLogada,
+    buscarSolicitacoesOng, atualizarStatusSolicitacao,
+    removerPet, removerEvento, removerSolicitacao,
+  } = useContext(AdocaoContext);
+
   const inputFotoRef = useRef(null);
   const carrosselRef = useRef(null);
   const [enviandoFoto, setEnviandoFoto] = useState(false);
@@ -55,22 +86,64 @@ const Ong = () => {
     carrosselRef.current?.scrollBy({ left: direcao * 280, behavior: 'smooth' });
   };
 
-  // O ID que vem do React Router é string, mas no PostgreSQL é número
   const ong = buscarOng(Number(ongId));
+  const ehDona = Boolean(ong && ongLogada && ongLogada.id === ong.id);
 
   const [visao, setVisao] = useState({ ongId: null, aba: 'Sobre', editando: false });
   const [rascunho, setRascunho] = useState(null);
+  const [salvandoPerfil, setSalvandoPerfil] = useState(false);
+
+  const [solicitacoes, setSolicitacoes] = useState([]);
+  const [carregandoSolicitacoes, setCarregandoSolicitacoes] = useState(false);
+  const [filtroTipo, setFiltroTipo] = useState('Todos');
+  const [filtroStatus, setFiltroStatus] = useState('Todos');
+  const [atualizandoId, setAtualizandoId] = useState(null);
+
+  const [confirmandoChave, setConfirmandoChave] = useState(null);
+  const [removendoChave, setRemovendoChave] = useState(null);
 
   const mesmaOng = visao.ongId === ongId;
-  const aba = mesmaOng ? visao.aba : 'Sobre';
+  const abaSalva = mesmaOng ? visao.aba : 'Sobre';
+  const aba = (!ehDona && abaSalva === 'Solicitações') ? 'Sobre' : abaSalva;
   const editando = mesmaOng ? visao.editando : false;
 
-  const setAba = (nova) => setVisao({ ongId, aba: nova, editando: false });
+  const setAba = (nova) => {
+    setConfirmandoChave(null);
+    setVisao({ ongId, aba: nova, editando: false });
+  };
   const setEditando = (valor) => setVisao({ ongId, aba: 'Sobre', editando: valor });
 
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [ongId]);
+
+  const carregarSolicitacoes = async () => {
+    if (!ehDona || !ong?.id) return;
+    setCarregandoSolicitacoes(true);
+    const lista = await buscarSolicitacoesOng(ong.id);
+    setSolicitacoes(lista);
+    setCarregandoSolicitacoes(false);
+  };
+
+  useEffect(() => {
+    if (!ehDona || !ong?.id) {
+      setSolicitacoes([]);
+      return;
+    }
+
+    let ativo = true;
+    const buscar = async () => {
+      setCarregandoSolicitacoes(true);
+      const lista = await buscarSolicitacoesOng(ong.id);
+      if (ativo) {
+        setSolicitacoes(lista);
+        setCarregandoSolicitacoes(false);
+      }
+    };
+
+    buscar();
+    return () => { ativo = false; };
+  }, [ehDona, ong?.id, buscarSolicitacoesOng]);
 
   if (!ong) {
     return (
@@ -83,14 +156,75 @@ const Ong = () => {
     )
   }
 
-  // A ONG só edita o próprio perfil (compara os IDs numéricos)
-  const ehDona = ongLogada?.id === ong.id;
+  const abas = ehDona
+    ? ['Sobre', 'Animais', 'Eventos', 'Solicitações']
+    : ['Sobre', 'Animais', 'Eventos'];
 
-  // Filtra os relacionamentos com o novo padrão (id_ong em vez de ong)
   const animaisDaOng = pets.filter((pet) => pet.id_ong === ong.id);
   const eventosDaOng = eventos.filter((evento) => evento.id_ong === ong.id);
+  const pendentes = solicitacoes.filter((item) => item.status === 'Solicitado').length;
 
-  // Garante que existe um array de atuação (mesmo que o banco ainda não tenha este campo)
+  const solicitacoesFiltradas = solicitacoes.filter((item) => {
+    const combinaTipo = filtroTipo === 'Todos' || item.tipo === filtroTipo;
+    const combinaStatus = filtroStatus === 'Todos' || item.status === filtroStatus;
+    return combinaTipo && combinaStatus;
+  });
+
+  const responderSolicitacao = async (solicitacaoId, novoStatus) => {
+    setAtualizandoId(solicitacaoId);
+    const atualizada = await atualizarStatusSolicitacao(solicitacaoId, novoStatus);
+    if (atualizada) {
+      setSolicitacoes((anterior) =>
+        anterior.map((item) =>
+          item.id === solicitacaoId
+            ? {
+                ...item,
+                status: atualizada.status,
+                id_pet_criado: atualizada.id_pet_criado ?? item.id_pet_criado,
+              }
+            : item
+        )
+      );
+    }
+    setAtualizandoId(null);
+  };
+
+  const confirmarRemocaoPet = async (petId) => {
+    const chave = `pet-${petId}`;
+    setRemovendoChave(chave);
+    const ok = await removerPet(petId);
+    if (ok) {
+      setSolicitacoes((anterior) =>
+        anterior.map((item) => ({
+          ...item,
+          id_pet: item.id_pet === petId ? null : item.id_pet,
+          id_pet_criado: item.id_pet_criado === petId ? null : item.id_pet_criado,
+        }))
+      );
+      setConfirmandoChave(null);
+    }
+    setRemovendoChave(null);
+  };
+
+  const confirmarRemocaoEvento = async (eventoId) => {
+    const chave = `evento-${eventoId}`;
+    setRemovendoChave(chave);
+    const ok = await removerEvento(eventoId);
+    if (ok) setConfirmandoChave(null);
+    setRemovendoChave(null);
+  };
+
+  const confirmarRemocaoSolicitacao = async (solicitacaoId) => {
+    const chave = `solicitacao-${solicitacaoId}`;
+    setRemovendoChave(chave);
+    const ok = await removerSolicitacao(solicitacaoId);
+    if (ok) {
+      setSolicitacoes((anterior) => anterior.filter((item) => item.id !== solicitacaoId));
+      setConfirmandoChave(null);
+    }
+    setRemovendoChave(null);
+  };
+
   const atuacao = ong.atuacao || ['Proteção Animal', 'Resgate'];
 
   const abrirEdicao = () => {
@@ -98,7 +232,11 @@ const Ong = () => {
       descricao: ong.descricao || '',
       telefone: ong.telefone || '',
       email: ong.email || '',
-      endereco: ong.endereco || `${ong.rua || ''}, ${ong.numero || ''}`.trim() || '',
+      logradouro: ong.logradouro || '',
+      numero: ong.numero || '',
+      complemento: ong.complemento || '',
+      bairro: ong.bairro || '',
+      cidade: ong.cidade || '',
       responsavel: ong.responsavel || '',
       instagram: ong.instagram || '',
       facebook: ong.facebook || '',
@@ -106,14 +244,15 @@ const Ong = () => {
     });
     setAba('Sobre');
     setEditando(true);
-  }
+  };
 
-  const salvar = (e) => {
+  const salvar = async (e) => {
     e.preventDefault();
-    // Envia os dados para a função do Contexto (que futuramente fará o PUT para a API)
-    atualizarOng(ong.id, rascunho);
-    setEditando(false);
-  }
+    setSalvandoPerfil(true);
+    const ok = await atualizarOng(ong.id, rascunho);
+    setSalvandoPerfil(false);
+    if (ok) setEditando(false);
+  };
 
   const aoSelecionarFoto = async (e) => {
     const arquivo = e.target.files?.[0];
@@ -130,10 +269,9 @@ const Ong = () => {
     setEnviandoFoto(true);
     await atualizarFotoOng(ong.id, arquivo);
     setEnviandoFoto(false);
-  }
+  };
 
-  // Formata o número para o link do WhatsApp (apenas números)
-  const numeroWhats = ong.telefone ? String(ong.telefone).replace(/\D/g, '') : '';
+  const numeroWhats = whatsappOng(ong);
 
   return (
     <div className='px-4 sm:px-6 lg:px-8 py-6 max-w-7xl mx-auto'>
@@ -173,8 +311,7 @@ const Ong = () => {
         <div className='flex-1 min-w-0'>
           <div className='flex flex-wrap items-center gap-3'>
             <h1 className='font-display text-2xl sm:text-3xl font-bold text-forest-800'>{ong.nome}</h1>
-            
-            {/* Podemos assumir que se está no banco, foi validada, ou usar uma coluna futura "status" */}
+
             <span className='flex items-center gap-1.5 bg-forest-50 text-forest-700 text-[11px] font-semibold px-2.5 py-1 rounded-full border border-forest-100'>
               <FaCircleCheck className='text-aprovado' /> ONG verificada
             </span>
@@ -191,7 +328,6 @@ const Ong = () => {
           </div>
         </div>
 
-        {/* Ação principal muda conforme quem está vendo */}
         {ehDona ? (
           <button
             onClick={abrirEdicao}
@@ -199,7 +335,7 @@ const Ong = () => {
           >
             <FaPencil className='text-xs' /> Editar perfil
           </button>
-        ) : (
+        ) : numeroWhats ? (
           <a
             href={`https://wa.me/${numeroWhats}?text=${encodeURIComponent(`Olá, ${ong.nome}! Vi o perfil de vocês na Rede ADota.`)}`}
             target='_blank'
@@ -208,7 +344,7 @@ const Ong = () => {
           >
             <FaWhatsapp className='text-forest-700 text-lg' /> Ver no WhatsApp
           </a>
-        )}
+        ) : null}
       </div>
 
       {/* Abas */}
@@ -222,6 +358,11 @@ const Ong = () => {
             {item}
             {item === 'Animais' && <span className='bg-brand-50 text-brand-600 text-[10px] font-semibold px-1.5 py-0.5 rounded'>{animaisDaOng.length}</span>}
             {item === 'Eventos' && <span className='bg-brand-50 text-brand-600 text-[10px] font-semibold px-1.5 py-0.5 rounded'>{eventosDaOng.length}</span>}
+            {item === 'Solicitações' && (
+              <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${pendentes > 0 ? 'bg-brand-500 text-white' : 'bg-brand-50 text-brand-600'}`}>
+                {pendentes > 0 ? `${pendentes} nova${pendentes > 1 ? 's' : ''}` : solicitacoes.length}
+              </span>
+            )}
           </button>
         ))}
       </div>
@@ -254,10 +395,32 @@ const Ong = () => {
                     />
                   </div>
 
-                  <Campo
-                    id='endereco' rotulo='ENDEREÇO COMPLETO' value={rascunho.endereco}
-                    onChange={(e) => setRascunho({ ...rascunho, endereco: e.target.value })}
-                  />
+                  <div className='grid grid-cols-1 sm:grid-cols-3 gap-4'>
+                    <Campo
+                      className='sm:col-span-2'
+                      id='logradouro' rotulo='RUA / LOGRADOURO' value={rascunho.logradouro}
+                      onChange={(e) => setRascunho({ ...rascunho, logradouro: e.target.value })}
+                    />
+                    <Campo
+                      id='numero' rotulo='NÚMERO' value={rascunho.numero}
+                      onChange={(e) => setRascunho({ ...rascunho, numero: e.target.value })}
+                    />
+                  </div>
+
+                  <div className='grid grid-cols-1 sm:grid-cols-3 gap-4'>
+                    <Campo
+                      id='bairro' rotulo='BAIRRO' value={rascunho.bairro}
+                      onChange={(e) => setRascunho({ ...rascunho, bairro: e.target.value })}
+                    />
+                    <Campo
+                      id='cidade' rotulo='CIDADE - UF' placeholder='Ex: Maceió - AL' value={rascunho.cidade}
+                      onChange={(e) => setRascunho({ ...rascunho, cidade: e.target.value })}
+                    />
+                    <Campo
+                      id='complemento' rotulo='COMPLEMENTO' value={rascunho.complemento}
+                      onChange={(e) => setRascunho({ ...rascunho, complemento: e.target.value })}
+                    />
+                  </div>
 
                   <Campo
                     id='responsavel' rotulo='RESPONSÁVEL' value={rascunho.responsavel}
@@ -266,15 +429,15 @@ const Ong = () => {
 
                   <div className='grid grid-cols-1 sm:grid-cols-3 gap-4'>
                     <Campo
-                      id='instagram' rotulo='INSTAGRAM' placeholder="@usuario" value={rascunho.instagram}
+                      id='instagram' rotulo='INSTAGRAM' placeholder='@usuario' value={rascunho.instagram}
                       onChange={(e) => setRascunho({ ...rascunho, instagram: e.target.value })}
                     />
                     <Campo
-                      id='facebook' rotulo='FACEBOOK' placeholder="/pagina" value={rascunho.facebook}
+                      id='facebook' rotulo='FACEBOOK' placeholder='/pagina' value={rascunho.facebook}
                       onChange={(e) => setRascunho({ ...rascunho, facebook: e.target.value })}
                     />
                     <Campo
-                      id='site' rotulo='SITE' placeholder="www.site.com" value={rascunho.site}
+                      id='site' rotulo='SITE' placeholder='www.site.com' value={rascunho.site}
                       onChange={(e) => setRascunho({ ...rascunho, site: e.target.value })}
                     />
                   </div>
@@ -290,9 +453,10 @@ const Ong = () => {
                   </button>
                   <button
                     type='submit'
-                    className='bg-brand-500 hover:bg-brand-600 text-white text-sm font-medium px-5 py-2.5 rounded-lg transition-colors cursor-pointer shadow-sm'
+                    disabled={salvandoPerfil}
+                    className='bg-brand-500 hover:bg-brand-600 disabled:opacity-60 text-white text-sm font-medium px-5 py-2.5 rounded-lg transition-colors cursor-pointer shadow-sm'
                   >
-                    Salvar alterações
+                    {salvandoPerfil ? 'Salvando...' : 'Salvar alterações'}
                   </button>
                 </div>
               </form>
@@ -391,43 +555,43 @@ const Ong = () => {
               )}
             </div>
 
-            {/* Chamada para adotar e doar (apenas para visitantes; ONGs não adotam nem doam) */}
+            {/* Chamada para adotar e doar (apenas para visitantes) */}
             {!ongLogada && (
-            <div className='bg-white border border-line rounded-xl p-5 shadow-sm'>
-              <div className='flex items-center gap-3'>
-                <div className='bg-brand-50 w-12 h-12 rounded-full flex items-center justify-center'>
-                  <FaHeart className='text-brand-500 text-xl' />
-                </div>
-                <div>
-                  <p className='font-display text-xl font-bold text-forest-800'>Juntos por eles</p>
-                  <p className='text-sm text-muted'>Aqui você encontra, adota, apoia e faz a diferença.</p>
-                </div>
-              </div>
-
-              <div className='grid grid-cols-1 sm:grid-cols-2 gap-4 mt-6'>
-                <div className='bg-forest-50 border border-forest-100 rounded-xl p-5 flex flex-col'>
-                  <p className='font-display text-lg font-bold text-forest-800'>Adotar</p>
-                  <p className='text-sm text-forest-700/80 mt-1 mb-4 flex-1'>Encontre seu novo amigo e dê um lar cheio de amor.</p>
-                  <button
-                    onClick={() => setAba('Animais')}
-                    className='flex items-center justify-center gap-2 bg-brand-500 hover:bg-brand-600 text-white text-sm font-medium px-4 py-2.5 rounded-lg transition-colors cursor-pointer w-full'
-                  >
-                    Ver animais <FaArrowRight className='text-xs' />
-                  </button>
+              <div className='bg-white border border-line rounded-xl p-5 shadow-sm'>
+                <div className='flex items-center gap-3'>
+                  <div className='bg-brand-50 w-12 h-12 rounded-full flex items-center justify-center'>
+                    <FaHeart className='text-brand-500 text-xl' />
+                  </div>
+                  <div>
+                    <p className='font-display text-xl font-bold text-forest-800'>Juntos por eles</p>
+                    <p className='text-sm text-muted'>Aqui você encontra, adota, apoia e faz a diferença.</p>
+                  </div>
                 </div>
 
-                <div className='bg-brand-50 border border-brand-100 rounded-xl p-5 flex flex-col'>
-                  <p className='font-display text-lg font-bold text-forest-800'>Doar animal</p>
-                  <p className='text-sm text-forest-700/80 mt-1 mb-4 flex-1'>Precisa encaminhar um animal? Avaliamos cada pedido.</p>
-                  <button
-                    onClick={() => navigate(`/ongs/${ong.id}/doar`)}
-                    className='flex items-center justify-center gap-2 bg-white border border-brand-200 text-brand-600 hover:border-brand-500 text-sm font-medium px-4 py-2.5 rounded-lg transition-colors cursor-pointer w-full'
-                  >
-                    <FaFileLines className='text-xs' /> Formulário
-                  </button>
+                <div className='grid grid-cols-1 sm:grid-cols-2 gap-4 mt-6'>
+                  <div className='bg-forest-50 border border-forest-100 rounded-xl p-5 flex flex-col'>
+                    <p className='font-display text-lg font-bold text-forest-800'>Adotar</p>
+                    <p className='text-sm text-forest-700/80 mt-1 mb-4 flex-1'>Encontre seu novo amigo e dê um lar cheio de amor.</p>
+                    <button
+                      onClick={() => setAba('Animais')}
+                      className='flex items-center justify-center gap-2 bg-brand-500 hover:bg-brand-600 text-white text-sm font-medium px-4 py-2.5 rounded-lg transition-colors cursor-pointer w-full'
+                    >
+                      Ver animais <FaArrowRight className='text-xs' />
+                    </button>
+                  </div>
+
+                  <div className='bg-brand-50 border border-brand-100 rounded-xl p-5 flex flex-col'>
+                    <p className='font-display text-lg font-bold text-forest-800'>Doar animal</p>
+                    <p className='text-sm text-forest-700/80 mt-1 mb-4 flex-1'>Precisa encaminhar um animal? Avaliamos cada pedido.</p>
+                    <button
+                      onClick={() => navigate(`/ongs/${ong.id}/doar`)}
+                      className='flex items-center justify-center gap-2 bg-white border border-brand-200 text-brand-600 hover:border-brand-500 text-sm font-medium px-4 py-2.5 rounded-lg transition-colors cursor-pointer w-full'
+                    >
+                      <FaFileLines className='text-xs' /> Formulário
+                    </button>
+                  </div>
                 </div>
               </div>
-            </div>
             )}
           </div>
 
@@ -465,9 +629,19 @@ const Ong = () => {
                   <p className='text-[10px] text-muted font-bold tracking-wider uppercase mb-0.5'>CNPJ</p>
                   <p className='text-forest-800 font-medium'>{formatarCnpj(ong.cnpj)}</p>
                 </div>
+                {ong.responsavel && (
+                  <div>
+                    <p className='text-[10px] text-muted font-bold tracking-wider uppercase mb-0.5'>Responsável</p>
+                    <p className='text-forest-800 font-medium'>{ong.responsavel}</p>
+                  </div>
+                )}
                 <div>
-                  <p className='text-[10px] text-muted font-bold tracking-wider uppercase mb-0.5'>Endereço Registado</p>
-                  <p className='text-forest-800 font-medium'>{ong.logradouro || 'Rua não informada'}, {ong.numero || 'S/N'} - {ong.bairro}</p>
+                  <p className='text-[10px] text-muted font-bold tracking-wider uppercase mb-0.5'>Endereço Registrado</p>
+                  <p className='text-forest-800 font-medium'>
+                    {ong.logradouro || 'Rua não informada'}, {ong.numero || 'S/N'}
+                    {ong.complemento ? ` (${ong.complemento})` : ''}
+                    {ong.bairro ? ` - ${ong.bairro}` : ''}
+                  </p>
                   <p className='text-forest-800 font-medium'>{ong.cidade || 'Local não informado'}</p>
                 </div>
               </div>
@@ -502,8 +676,51 @@ const Ong = () => {
             </div>
           ) : (
             <div className='grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5'>
-              {/* O PetCard agora usa id */}
-              {animaisDaOng.map((pet) => <PetCard key={pet.id} pet={pet} />)}
+              {animaisDaOng.map((pet) => {
+                const chave = `pet-${pet.id}`;
+                const confirmando = confirmandoChave === chave;
+                const removendo = removendoChave === chave;
+
+                return (
+                  <div key={pet.id} className='flex flex-col gap-2'>
+                    <PetCard pet={pet} />
+
+                    {ehDona && (
+                      confirmando ? (
+                        <div className='bg-white border border-recusado/40 rounded-lg p-2 flex items-center justify-between gap-2'>
+                          <span className='text-[11px] font-medium text-recusado pl-1'>Remover?</span>
+                          <div className='flex items-center gap-1.5'>
+                            <button
+                              type='button'
+                              disabled={removendo}
+                              onClick={() => confirmarRemocaoPet(pet.id)}
+                              className='bg-recusado hover:opacity-90 disabled:opacity-50 text-white text-[11px] font-medium px-2.5 py-1 rounded cursor-pointer'
+                            >
+                              {removendo ? 'Removendo...' : 'Sim'}
+                            </button>
+                            <button
+                              type='button'
+                              disabled={removendo}
+                              onClick={() => setConfirmandoChave(null)}
+                              className='border border-line text-[11px] font-medium text-muted hover:text-ink px-2.5 py-1 rounded cursor-pointer'
+                            >
+                              Não
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <button
+                          type='button'
+                          onClick={() => setConfirmandoChave(chave)}
+                          className='w-full inline-flex items-center justify-center gap-1.5 bg-white border border-line hover:border-recusado text-muted hover:text-recusado text-xs font-medium py-2 rounded-lg transition-colors cursor-pointer'
+                        >
+                          <FaTrash className='text-[10px]' /> Remover animal
+                        </button>
+                      )
+                    )}
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>
@@ -529,16 +746,397 @@ const Ong = () => {
 
           {eventosDaOng.length === 0 ? (
             <div className='bg-white border border-dashed border-line rounded-2xl py-16 flex flex-col items-center justify-center text-center'>
-               <div className='bg-surface w-12 h-12 rounded-full flex items-center justify-center mb-3'>
-                 <FaQrcode className='text-muted text-xl' />
-               </div>
+              <div className='bg-surface w-12 h-12 rounded-full flex items-center justify-center mb-3'>
+                <FaQrcode className='text-muted text-xl' />
+              </div>
               <p className='text-forest-800 font-medium'>Nenhum evento agendado</p>
               <p className='text-sm text-muted mt-1'>A ONG não possui campanhas ou eventos ativos no momento.</p>
             </div>
           ) : (
             <div className='grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5'>
-              {/* EventoCard também vai precisar de usar id futuramente */}
-              {eventosDaOng.map((evento) => <EventoCard key={evento.id} evento={evento} />)}
+              {eventosDaOng.map((evento) => {
+                const chave = `evento-${evento.id}`;
+                const confirmando = confirmandoChave === chave;
+                const removendo = removendoChave === chave;
+
+                return (
+                  <div key={evento.id} className='flex flex-col gap-2'>
+                    <EventoCard evento={evento} />
+
+                    {ehDona && (
+                      confirmando ? (
+                        <div className='bg-white border border-recusado/40 rounded-lg p-2.5 flex items-center justify-between gap-2'>
+                          <span className='text-xs font-medium text-recusado pl-1'>Confirmar remoção?</span>
+                          <div className='flex items-center gap-2'>
+                            <button
+                              type='button'
+                              disabled={removendo}
+                              onClick={() => confirmarRemocaoEvento(evento.id)}
+                              className='bg-recusado hover:opacity-90 disabled:opacity-50 text-white text-xs font-medium px-3 py-1.5 rounded cursor-pointer'
+                            >
+                              {removendo ? 'Removendo...' : 'Sim, remover'}
+                            </button>
+                            <button
+                              type='button'
+                              disabled={removendo}
+                              onClick={() => setConfirmandoChave(null)}
+                              className='border border-line text-xs font-medium text-muted hover:text-ink px-3 py-1.5 rounded cursor-pointer'
+                            >
+                              Cancelar
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <button
+                          type='button'
+                          onClick={() => setConfirmandoChave(chave)}
+                          className='w-full inline-flex items-center justify-center gap-1.5 bg-white border border-line hover:border-recusado text-muted hover:text-recusado text-xs font-medium py-2 rounded-lg transition-colors cursor-pointer'
+                        >
+                          <FaTrash className='text-[10px]' /> Remover evento
+                        </button>
+                      )
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* SOLICITAÇÕES (Apenas para a ONG logada) */}
+      {aba === 'Solicitações' && ehDona && (
+        <div>
+          <div className='bg-white border border-line rounded-xl p-4 mb-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4'>
+            <div className='flex flex-wrap items-center gap-2'>
+              {['Todos', 'Doação', 'Adoção'].map((tipo) => (
+                <button
+                  key={tipo}
+                  type='button'
+                  onClick={() => setFiltroTipo(tipo)}
+                  className={`text-xs font-medium px-3.5 py-2 rounded-lg border transition-colors cursor-pointer ${filtroTipo === tipo ? 'bg-brand-500 border-brand-500 text-white' : 'bg-surface border-line text-ink hover:border-brand-500'}`}
+                >
+                  {tipo === 'Todos' ? `Todos (${solicitacoes.length})` : `${tipo} (${solicitacoes.filter((s) => s.tipo === tipo).length})`}
+                </button>
+              ))}
+            </div>
+
+            <div className='flex flex-wrap items-center gap-3'>
+              <select
+                aria-label='Filtrar por status'
+                value={filtroStatus}
+                onChange={(e) => setFiltroStatus(e.target.value)}
+                className='bg-surface border border-line focus:border-forest-500 rounded-lg px-3 py-2 text-xs text-ink outline-none cursor-pointer'
+              >
+                <option value='Todos'>Todos os status</option>
+                <option value='Solicitado'>Solicitado</option>
+                <option value='Aprovado'>Aprovado</option>
+                <option value='Recusado'>Recusado</option>
+              </select>
+
+              <button
+                type='button'
+                onClick={carregarSolicitacoes}
+                disabled={carregandoSolicitacoes}
+                className='border border-line hover:border-brand-500 bg-white text-xs font-medium text-forest-800 px-3.5 py-2 rounded-lg transition-colors cursor-pointer disabled:opacity-60'
+              >
+                {carregandoSolicitacoes ? 'Atualizando...' : 'Atualizar lista'}
+              </button>
+            </div>
+          </div>
+
+          {carregandoSolicitacoes ? (
+            <div className='bg-white border border-line rounded-xl py-16 text-center'>
+              <p className='text-sm text-muted'>Carregando formulários recebidos...</p>
+            </div>
+          ) : solicitacoesFiltradas.length === 0 ? (
+            <div className='bg-white border border-dashed border-line rounded-2xl py-16 px-4 flex flex-col items-center justify-center text-center'>
+              <FaFileLines className='text-line text-4xl mb-3' />
+              <p className='text-forest-800 font-medium'>Nenhuma solicitação encontrada</p>
+              <p className='text-sm text-muted mt-1'>
+                {solicitacoes.length === 0
+                  ? 'Os formulários de doação e adoção enviados para a sua ONG aparecerão aqui.'
+                  : 'Nenhum formulário corresponde aos filtros selecionados.'}
+              </p>
+            </div>
+          ) : (
+            <div className='flex flex-col gap-5'>
+              {solicitacoesFiltradas.map((sol) => {
+                const ehAdocao = sol.tipo === 'Adoção';
+                const processando = atualizandoId === sol.id;
+                const urlWhats = linkWhatsappSolicitante(sol, ong.nome);
+
+                const chaveRemocao = `solicitacao-${sol.id}`;
+                const confirmandoRemocao = confirmandoChave === chaveRemocao;
+                const removendo = removendoChave === chaveRemocao;
+
+                const fotosDoacao = Array.isArray(sol.doacao_fotos) ? sol.doacao_fotos : [];
+                const cuidadosTexto = (sol.doacao_cuidados || '').toLowerCase();
+                const vacinasTexto = (sol.vacinas_tomadas || '').trim();
+                const temVacina = Boolean(vacinasTexto) && !['não informado', 'nenhuma informada', 'nenhuma'].includes(vacinasTexto.toLowerCase());
+                const vacinasLower = vacinasTexto.toLowerCase();
+
+                return (
+                  <article key={sol.id} className='bg-white border border-line rounded-xl p-5 sm:p-6 shadow-sm'>
+                    <div className='flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-line'>
+                      <div className='flex flex-wrap items-center gap-2.5'>
+                        <span className={`inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full ${ehAdocao ? 'bg-forest-50 text-forest-700 border border-forest-200' : 'bg-brand-50 text-brand-700 border border-brand-200'}`}>
+                          {ehAdocao ? <FaPaw className='text-[11px]' /> : <FaHandHoldingHeart className='text-[11px]' />}
+                          {sol.tipo}
+                        </span>
+
+                        <span className={`inline-flex items-center text-xs font-semibold px-3 py-1 rounded-full border ${estiloStatus(sol.status)}`}>
+                          {sol.status}
+                        </span>
+
+                        {!ehAdocao && sol.id_pet_criado && (
+                          <Link
+                            to={`/animais/${sol.id_pet_criado}`}
+                            className='inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full bg-forest-50 text-forest-700 border border-forest-200 hover:border-brand-500 transition-colors'
+                          >
+                            <FaPaw className='text-[10px] text-brand-500' /> Disponível para adoção
+                          </Link>
+                        )}
+
+                        <span className='text-xs text-muted'>#{sol.id}</span>
+                      </div>
+
+                      <span className='inline-flex items-center gap-1.5 text-xs text-muted'>
+                        <FaClock className='text-brand-500 text-[11px]' />
+                        {formatarDataHora(sol.data_solicitacao)}
+                      </span>
+                    </div>
+
+                    <div className='grid grid-cols-1 lg:grid-cols-3 gap-6 mt-5'>
+                      {/* Coluna 1: Solicitante */}
+                      <div className='bg-surface border border-line rounded-xl p-4 flex flex-col gap-3'>
+                        <p className='text-xs font-bold tracking-wider uppercase text-forest-800'>
+                          Dados do solicitante
+                        </p>
+
+                        <DadoFormulario rotulo='Nome completo' valor={sol.nome_completo} />
+                        <DadoFormulario rotulo='CPF' valor={sol.cpf} />
+                        <DadoFormulario rotulo='Telefone / WhatsApp' valor={sol.telefone} />
+                        <DadoFormulario rotulo='E-mail' valor={sol.email} />
+                        {!ehAdocao && <DadoFormulario rotulo='Endereço completo' valor={sol.endereco_completo} />}
+                      </div>
+
+                      {/* Colunas 2 e 3: Detalhes do animal */}
+                      <div className='lg:col-span-2 flex flex-col gap-4'>
+                        {ehAdocao ? (
+                          <>
+                            <div className='bg-forest-50/70 border border-forest-100 rounded-xl p-3.5 flex items-center gap-3.5'>
+                              {sol.pet_foto ? (
+                                <img
+                                  src={urlMidia(sol.pet_foto)}
+                                  alt={sol.pet_nome || 'Animal'}
+                                  className='w-14 h-14 object-cover rounded-lg border border-line shrink-0'
+                                />
+                              ) : (
+                                <div className='w-14 h-14 bg-white rounded-lg border border-line flex items-center justify-center text-forest-300 text-xl shrink-0'>
+                                  <FaPaw />
+                                </div>
+                              )}
+
+                              <div className='min-w-0 flex-1'>
+                                <p className='text-[11px] text-muted'>Interesse em adotar</p>
+                                <p className='font-display font-bold text-forest-800 truncate'>
+                                  {sol.pet_nome || 'Animal removido'}
+                                </p>
+                                <p className='text-xs text-muted truncate'>
+                                  {[sol.pet_especie, sol.pet_raca].filter(Boolean).join(' • ') || 'Sem detalhes'}
+                                </p>
+                              </div>
+
+                              {sol.id_pet && (
+                                <Link
+                                  to={`/animais/${sol.id_pet}`}
+                                  className='text-xs font-medium text-brand-600 hover:underline whitespace-nowrap'
+                                >
+                                  Ver animal
+                                </Link>
+                              )}
+                            </div>
+
+                            <div className='grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4'>
+                              <DadoFormulario rotulo='Tipo de moradia' valor={sol.tipo_moradia} />
+                              <DadoFormulario rotulo='Possui quintal?' valor={sol.possui_quintal} />
+                              <DadoFormulario rotulo='Outros animais' valor={sol.possui_outros_animais} />
+                              <DadoFormulario rotulo='Tempo disponível' valor={sol.tempo_disponivel} />
+                              <DadoFormulario rotulo='Pós-adoção?' valor={sol.aceita_acompanhamento} />
+                            </div>
+
+                            <DadoFormulario rotulo='Motivo da adoção' valor={sol.motivo_adocao} />
+                            {sol.observacoes && <DadoFormulario rotulo='Observações' valor={sol.observacoes} />}
+                          </>
+                        ) : (
+                          <>
+                            <div className='bg-brand-50/60 border border-brand-100 rounded-xl p-3.5 flex items-center gap-3.5'>
+                              {fotosDoacao.length > 0 ? (
+                                <a href={urlMidia(fotosDoacao[0])} target='_blank' rel='noreferrer' className='shrink-0'>
+                                  <img
+                                    src={urlMidia(fotosDoacao[0])}
+                                    alt={sol.nome_animal || 'Animal para doação'}
+                                    className='w-16 h-16 object-cover rounded-lg border border-brand-200'
+                                  />
+                                </a>
+                              ) : (
+                                <div className='w-16 h-16 bg-white rounded-lg border border-brand-200 flex items-center justify-center text-brand-500 text-lg shrink-0'>
+                                  <FaHouse />
+                                </div>
+                              )}
+
+                              <div className='min-w-0 flex-1'>
+                                <p className='text-[11px] text-muted'>Animal para encaminhamento / doação</p>
+                                <p className='font-display font-bold text-forest-800 truncate'>
+                                  {sol.nome_animal || 'Sem nome informado'}
+                                </p>
+                                <p className='text-xs text-muted truncate'>
+                                  {[sol.doacao_especie, sol.doacao_raca, sol.doacao_porte ? `Porte ${sol.doacao_porte}` : null, sol.doacao_sexo, sol.doacao_idade].filter(Boolean).join(' • ')}
+                                </p>
+                              </div>
+
+                              {sol.id_pet_criado && (
+                                <Link
+                                  to={`/animais/${sol.id_pet_criado}`}
+                                  className='text-xs font-medium text-brand-600 hover:underline whitespace-nowrap'
+                                >
+                                  Ver anúncio
+                                </Link>
+                              )}
+                            </div>
+
+                            {fotosDoacao.length > 1 && (
+                              <div className='flex flex-wrap gap-2'>
+                                {fotosDoacao.map((foto, indice) => (
+                                  <a key={foto} href={urlMidia(foto)} target='_blank' rel='noreferrer' title={`Abrir foto ${indice + 1}`}>
+                                    <img
+                                      src={urlMidia(foto)}
+                                      alt={`${sol.nome_animal || 'Animal'} - foto ${indice + 1}`}
+                                      className='w-20 h-16 object-cover rounded-lg border border-line hover:border-brand-500 transition-colors'
+                                    />
+                                  </a>
+                                ))}
+                              </div>
+                            )}
+
+                            <div>
+                              <p className='text-[10px] font-bold tracking-wider uppercase text-muted mb-2'>
+                                Saúde e cuidados (o que já tem / não tem)
+                              </p>
+                              <div className='flex flex-wrap gap-2'>
+                                <ItemCheck rotulo='Vacinado' ok={temVacina} />
+                                <ItemCheck rotulo='Castrado' ok={cuidadosTexto.includes('castrad')} />
+                                <ItemCheck rotulo='Vermifugado' ok={cuidadosTexto.includes('vermifugad')} />
+                                <ItemCheck rotulo='Microchipado' ok={cuidadosTexto.includes('microchip') || cuidadosTexto.includes('chip')} />
+                              </div>
+                            </div>
+
+                            <div>
+                              <p className='text-[10px] font-bold tracking-wider uppercase text-muted mb-2 flex items-center gap-1.5'>
+                                <FaSyringe className='text-brand-500 text-[10px]' /> Vacinas
+                              </p>
+                              <div className='flex flex-wrap gap-2 mb-2'>
+                                <ItemCheck rotulo='Raiva' ok={vacinasLower.includes('raiva')} />
+                                <ItemCheck rotulo='V8/V10' ok={vacinasLower.includes('v8') || vacinasLower.includes('v10')} />
+                                <ItemCheck rotulo='V4 felina' ok={vacinasLower.includes('v4')} />
+                              </div>
+                              <p className='text-xs text-muted'>
+                                <span className='font-medium text-forest-800'>Registro completo: </span>
+                                {vacinasTexto || 'Nenhuma informada'}
+                              </p>
+                            </div>
+
+                            <DadoFormulario rotulo='Descrição adicional e histórico' valor={sol.descricao_adicional} />
+                          </>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className='flex flex-wrap items-center justify-between gap-3 mt-6 pt-4 border-t border-line'>
+                      <div className='flex flex-wrap items-center gap-2.5'>
+                        <button
+                          type='button'
+                          disabled={processando || removendo || sol.status === 'Aprovado'}
+                          onClick={() => responderSolicitacao(sol.id, 'Aprovado')}
+                          className='inline-flex items-center gap-2 bg-aprovado hover:opacity-90 disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-medium px-4 py-2.5 rounded-lg transition-opacity cursor-pointer'
+                        >
+                          <FaCheck />
+                          {sol.status === 'Aprovado'
+                            ? 'Aprovado'
+                            : ehAdocao
+                              ? 'Aprovar'
+                              : 'Aprovar e publicar animal'}
+                        </button>
+
+                        <button
+                          type='button'
+                          disabled={processando || removendo || sol.status === 'Recusado'}
+                          onClick={() => responderSolicitacao(sol.id, 'Recusado')}
+                          className='inline-flex items-center gap-2 bg-recusado hover:opacity-90 disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-medium px-4 py-2.5 rounded-lg transition-opacity cursor-pointer'
+                        >
+                          <FaXmark /> {sol.status === 'Recusado' ? 'Recusado' : 'Recusar'}
+                        </button>
+
+                        {sol.status !== 'Solicitado' && (
+                          <button
+                            type='button'
+                            disabled={processando || removendo}
+                            onClick={() => responderSolicitacao(sol.id, 'Solicitado')}
+                            className='border border-line hover:border-forest-500 text-xs font-medium text-muted hover:text-forest-800 px-3.5 py-2.5 rounded-lg transition-colors cursor-pointer disabled:opacity-45'
+                          >
+                            Voltar para Solicitado
+                          </button>
+                        )}
+                      </div>
+
+                      <div className='flex flex-wrap items-center gap-2.5'>
+                        {urlWhats && (
+                          <a
+                            href={urlWhats}
+                            target='_blank'
+                            rel='noreferrer'
+                            className='inline-flex items-center gap-2 bg-forest-700 hover:bg-forest-800 text-white text-xs font-medium px-4 py-2.5 rounded-lg transition-colors'
+                          >
+                            <FaWhatsapp className='text-sm' /> Responder no WhatsApp
+                          </a>
+                        )}
+
+                        {confirmandoRemocao ? (
+                          <div className='inline-flex items-center gap-1.5 bg-surface border border-recusado/40 rounded-lg px-2.5 py-1.5'>
+                            <span className='text-xs font-medium text-recusado'>Remover?</span>
+                            <button
+                              type='button'
+                              disabled={removendo}
+                              onClick={() => confirmarRemocaoSolicitacao(sol.id)}
+                              className='bg-recusado hover:opacity-90 disabled:opacity-50 text-white text-xs font-medium px-2.5 py-1 rounded cursor-pointer'
+                            >
+                              {removendo ? 'Removendo...' : 'Sim'}
+                            </button>
+                            <button
+                              type='button'
+                              disabled={removendo}
+                              onClick={() => setConfirmandoChave(null)}
+                              className='border border-line bg-white text-xs font-medium text-muted hover:text-ink px-2.5 py-1 rounded cursor-pointer'
+                            >
+                              Não
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type='button'
+                            disabled={processando}
+                            onClick={() => setConfirmandoChave(chaveRemocao)}
+                            className='inline-flex items-center gap-1.5 border border-line hover:border-recusado text-muted hover:text-recusado text-xs font-medium px-3.5 py-2.5 rounded-lg transition-colors cursor-pointer disabled:opacity-45'
+                          >
+                            <FaTrash className='text-[10px]' /> Remover
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </article>
+                )
+              })}
             </div>
           )}
         </div>

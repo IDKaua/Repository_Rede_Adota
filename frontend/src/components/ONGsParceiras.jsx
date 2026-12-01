@@ -1,29 +1,10 @@
 import React, { useContext } from 'react'
+import { Link } from 'react-router-dom'
 import { AdocaoContext } from '../context/AdocaoContext'
-
 import AvatarOng from './AvatarOng'
+
 const ONGsParceiras = () => {
-
-  // 1. Puxamos a lista 'ongs' verdadeira da base de dados
   const { ongs } = useContext(AdocaoContext);
-
-  // 2. Função para criar uma sigla (ex: "Associação Protetora" -> "AP")
-  const gerarSigla = (nome) => {
-    if (!nome) return 'ON';
-    const palavras = nome.split(' ');
-    if (palavras.length >= 2) {
-      return (palavras[0][0] + palavras[1][0]).toUpperCase();
-    }
-    return nome.substring(0, 2).toUpperCase();
-  };
-
-  // 3. Função para atribuir uma cor de fundo com base no ID da ONG
-  const obterCor = (id) => {
-    const cores = ['bg-brand-500', 'bg-forest-500', 'bg-blue-500', 'bg-orange-500', 'bg-purple-500'];
-    return cores[(id || 0) % cores.length];
-  };
-
-  // Proteção para evitar o erro de 'map' caso os dados ainda estejam a carregar
   const listaOngs = ongs || [];
 
   return (
@@ -41,18 +22,21 @@ const ONGsParceiras = () => {
 
       <div className='flex flex-wrap items-start justify-center gap-8 sm:gap-12 mt-10'>
         {listaOngs.map((ong) => (
-          // Usamos ong.id (padrão do PostgreSQL)
-          <div key={ong.id} className='flex flex-col items-center gap-3 w-28'>
-            
-            <AvatarOng ong={ong} className='w-24 h-20 rounded-lg text-lg' />
-            
-            <p className='text-xs text-muted text-center leading-snug'>{ong.nome}</p>
-          </div>
+          <Link key={ong.id} to={`/ongs/${ong.id}`} className='group flex flex-col items-center gap-3 w-28'>
+            <AvatarOng
+              ong={ong}
+              className='w-24 h-20 rounded-lg text-lg group-hover:opacity-90 transition-opacity'
+            />
+
+            <p className='text-xs text-muted group-hover:text-brand-600 text-center leading-snug transition-colors'>
+              {ong.nome}
+            </p>
+          </Link>
         ))}
 
         {listaOngs.length === 0 && (
           <p className='text-sm text-muted text-center w-full'>
-            Ainda não há ONGs registadas. Seja a primeira a juntar-se à rede!
+            Ainda não há ONGs registradas. Seja a primeira a juntar-se à rede!
           </p>
         )}
       </div>
@@ -60,4 +44,4 @@ const ONGsParceiras = () => {
   )
 }
 
-export default ONGsParceiras;
+export default ONGsParceiras
